@@ -243,3 +243,6 @@ canvas{display:block;width:100%;border-radius:14px;background:var(--zone);touch-
 .sources a{font-size:13px;display:block}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 [hidden]{display:none!important}
+
+@media(max-width:860px){.hidesm{display:none!important}}
+@media(max-width:600px){.hero h1{font-size:40px}.hero .lead{font-size:16.5px;line-height:1.5;margin-top:12px}.hero{padding-top:22px;gap:18px}}

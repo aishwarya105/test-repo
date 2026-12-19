@@ -56,19 +56,24 @@ function bookHtml(p){
 function viewPath(){
   const {reading,next}=nextUp(),f=(reading[0]||next[0]||P[0]);
   const read=P.filter(p=>st(p.id).status==="read").length;
+  const pinned=allPapers().filter(p=>st(p.id).pinned);
   const prog=TRACKS.map((t,i)=>{const ps=P.filter(p=>p.tr===i),r=ps.filter(p=>st(p.id).status==="read").length;return `<div><span>${esc(t)}</span><i><b style="width:${Math.round(r/ps.length*100)}%;background:${TC[i]}"></b></i><span class="readout">${r}/${ps.length}</span></div>`}).join("");
-  return `<div class="in"><section class="hero">
+  const sug=(reading.length?reading:next).slice(0,3),upNext=reading.length?next.slice(0,2):[];
+  const withWhy=p=>rowHtml(p,`<div class="meta" style="margin-top:4px">${esc(firstSentence(p.tldr||""))}</div><div class="controls" style="margin-top:8px;gap:6px"><a class="btn sm" href="#${esc(p.id)}-read">Read</a><a class="btn sm" href="#${esc(p.id)}-simulate">Simulate</a><a class="btn sm" href="#${esc(p.id)}-related">Later work</a></div>`);
+  return `<div class="in"><section class="hero" style="padding-bottom:8px">
 <div><h1>Read your way into <em>AI research</em></h1>
-<p class="lead">${P.length} landmark papers, from backpropagation in 1986 to the reasoning models of 2025, mapped by what builds on what. Read each one here with a tutor beside it, pull out its exact text, play with simulations and run the code.</p>
+<p class="lead">${P.length} landmark papers, from backpropagation in 1986 to the reasoning models of 2025, laid out on a timeline of what builds on what. Read each one here with a tutor beside it, pull out its exact text, play with simulations and run the code.</p>
 <div class="controls" style="margin-top:22px"><a class="btn pri" href="#${esc(f.id)}-read">${reading.length?"Continue reading":"Start reading"}</a><a class="btn" href="#library">Browse the library</a></div></div>
-<a class="feature" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
+<a class="feature hidesm" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
 </section>
-<section class="sec" style="padding-top:20px"><h2>The map</h2><p class="sub">Each lane is a research area. Lines show which paper builds on which, so the left edge is where to start. Tap any paper to open it.</p>
+<section class="sec" style="padding-top:16px"><h2>The timeline</h2><p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>
 <div class="mapwrap"><div class="scroll">${mapSvg()}</div>
 <div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2025 →</span></div></div></section>
 <section class="sec grid">
-<div><h2 style="margin-bottom:16px">${read} of ${P.length} read</h2><div class="prog">${prog}</div>
-${next.length?`<h3 style="margin:28px 0 12px">Up next</h3><ul class="list">${next.filter(p=>p!==f).slice(0,2).map(p=>rowHtml(p)).join("")}</ul>`:""}</div>
+<div><h2 style="margin-bottom:14px">${reading.length?"Continue reading":"Start here"}</h2><ul class="list">${sug.map(withWhy).join("")}</ul>
+${upNext.length?`<h3 style="margin:22px 0 10px">Up next</h3><ul class="list">${upNext.map(p=>rowHtml(p)).join("")}</ul>`:""}</div>
+<div><h2 style="margin-bottom:14px">${read} of ${P.length} read</h2><div class="prog">${prog}</div>
+<h3 style="margin:26px 0 10px">Pinned</h3>${pinned.length?`<ul class="list">${pinned.slice(0,6).map(p=>rowHtml(p)).join("")}</ul>`:`<p class="empty">Pin papers with ☆ to keep them here.</p>`}</div>
 <div class="panel" style="background:var(--soft);border:0"><h2 style="font-size:30px;margin-bottom:10px">Read a paper in three passes</h2>
 <p class="meta" style="font-size:15px">From S. Keshav's short guide “How to Read a Paper”.</p>
 <ul class="ideas" style="--tc:var(--ink)"><li><b>Pass 1, ten minutes.</b> Title, abstract, introduction, headings, conclusion, a glance at the figures. Can you say what problem it solves?</li><li><b>Pass 2, an hour.</b> Read it all but skip proofs. Study each figure. Highlight what you don't follow and ask the tutor.</li><li><b>Pass 3, as long as it takes.</b> Re-derive the key equation, or rebuild the idea in the Code tab.</li></ul></div>
