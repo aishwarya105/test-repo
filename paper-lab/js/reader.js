@@ -1,0 +1,395 @@
+/* ---------------- Reader: PDF, exact text, highlights, paper map ---------------- */
+let R=null,Rloading=null,assets=null,pendingJump=null;
+let readMode=(()=>{try{return localStorage.getItem("paperlab.readmode")||"text"}catch(e){return "text"}})();
+const setReadMode=m=>{readMode=m;try{localStorage.setItem("paperlab.readmode",m)}catch(e){}};
+const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let pdfLibP=null;
+function getPdfLib(){return pdfLibP=pdfLibP||(async()=>{
+  // The worker loads as a plain script so pdf.js runs on the main thread (pages may not start cross-origin workers)
+  await loadScript(PDFJS+"pdf.worker.min.js");await loadScript(PDFJS+"pdf.min.js");
+  const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";return lib})().catch(e=>{pdfLibP=null;throw e})}
+const pdfLinkOf=p=>p.arxiv?"https://arxiv.org/pdf/"+p.arxiv:safeUrl(p.url);
+const bundled=p=>typeof BUNDLE!=="undefined"&&BUNDLE[p.id]?BUNDLE[p.id]:null;
+const srcFor=p=>st(p.id).pdf?{url:"/_blob/"+st(p.id).pdf}:bundled(p)?{url:bundled(p)}:null;
+const NORM=s=>String(s).replace(/\u00ad/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[‐‑‒–—]/g,"-").replace(/ﬁ/g,"fi").replace(/ﬂ/g,"fl").replace(/ﬀ/g,"ff").replace(/ﬃ/g,"ffi").replace(/ﬄ/g,"ffl").replace(/-\s+(?=[a-z])/g,"").replace(/\s+/g," ").trim().toLowerCase();
+
+/* -------- open a PDF -------- */
+async function openDoc(p,src){
+  if(R&&R.pid===p.id&&R.doc)return true;
+  if(Rloading&&Rloading.pid===p.id)return Rloading.prom;
+  const prom=(async()=>{
+    const lib=await getPdfLib();
+    const doc=await lib.getDocument(src).promise;
+    if(R&&R.doc&&R.doc!==doc)R.doc.destroy();
+    R={pid:p.id,doc,zoom:1,cur:Math.min(st(p.id).page||1,doc.numPages),text:{},blocks:null};
+    return true;
+  })();
+  Rloading={pid:p.id,prom};
+  try{return await prom}catch(e){console.warn(e);return false}finally{if(Rloading&&Rloading.prom===prom)Rloading=null}
+}
+async function ensureDoc(p){const s=srcFor(p);if(!s)return false;return openDoc(p,s)}
+
+/* -------- exact text: rebuild paragraphs and headings from the PDF's text layer -------- */
+async function extract(onProg){
+  if(R.blocks)return R.blocks;
+  const n=R.doc.numPages,pages=[];
+  for(let i=1;i<=n;i++){
+    const pg=await R.doc.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+    if(!R.text[i])R.text[i]=tc.items.map(t=>t.str+(t.hasEOL?"\n":" ")).join("");
+    const items=tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01&&Math.abs(t.transform[2])<0.01)
+      .map(t=>({s:t.str,x:t.transform[4],y:t.transform[5],w:t.width,z:Math.abs(t.transform[3])||t.height||10}));
+    pages.push({W:vp.width,H:vp.height,items});onProg&&onProg(i,n);
+  }
+  const all=[];
+  pages.forEach((pg,pi)=>{
+    const {W,H,items}=pg,N=items.length||1;
+    const lc=items.filter(t=>t.x+t.w<W*0.52).length,rc=items.filter(t=>t.x>W*0.48).length,cross=items.filter(t=>t.x<W*0.45&&t.x+t.w>W*0.55).length;
+    const two=lc>N*0.25&&rc>N*0.25&&cross<N*0.12;
+    // header/footer bands first and last; on two-column pages the full-width block at the top (title, authors) reads before the columns
+    const crosses=t=>t.x<W*0.45&&t.x+t.w>W*0.55;
+    let topY=Infinity;
+    if(two){const xs=items.filter(t=>crosses(t)&&t.y<H*0.93).sort((a,b)=>b.y-a.y);
+      if(xs.length&&xs[0].y>H*0.55){topY=xs[0].y;for(let k=1;k<xs.length&&topY-xs[k].y<xs[k].z*4;k++)topY=xs[k].y;topY-=2}}
+    items.forEach(t=>t.c=t.y>H*0.93?-2:t.y<H*0.065?2:t.y>=topY?-1:two&&t.x+t.w/2>=W/2?1:0);
+    items.sort((a,b)=>a.c-b.c||b.y-a.y||a.x-b.x);
+    const lines=[];let L=null;
+    for(const t of items){
+      if(L&&L.c===t.c&&Math.abs(L.y-t.y)<Math.max(L.z,t.z)*0.55){L.it.push(t);L.z=Math.max(L.z,t.z)}
+      else{L={it:[t],y:t.y,z:t.z,c:t.c,pg:pi+1,W,H};lines.push(L)}
+    }
+    for(const l of lines){
+      l.it.sort((a,b)=>a.x-b.x);let s="",x1=-1e9;
+      for(const t of l.it){const gap=t.x-x1;s+=(s&&gap>t.z*0.18&&!/\s$/.test(s)&&!/^\s/.test(t.s)?" ":"")+t.s;x1=Math.max(x1,t.x+t.w)}
+      l.s=s.replace(/\s+/g," ").trim();l.x0=l.it[0].x;l.x1=x1;delete l.it;
+      if(l.s)all.push(l);
+    }
+  });
+  if(!all.length){R.blocks=[];return R.blocks}
+  const hist={};all.forEach(l=>{const k=Math.round(l.z*2)/2;hist[k]=(hist[k]||0)+l.s.length});
+  const body=+Object.entries(hist).sort((a,b)=>b[1]-a[1])[0][0]||10;
+  const edge=l=>(l.y>l.H*0.93||l.y<l.H*0.065)?l.s.replace(/\d+/g,"#").toLowerCase():null;
+  const cnt={};all.forEach(l=>{const k=edge(l);if(k)cnt[k]=(cnt[k]||0)+1});
+  const lines=all.filter(l=>{if(/^arXiv:\d{4}\.\d{4,5}/.test(l.s))return false;const k=edge(l);if(!k)return true;if(/^[#\s\-–]*$|^page #/.test(k))return false;return pages.length<2||cnt[k]<Math.max(2,Math.ceil(pages.length*0.4))});
+  const bounds={};lines.forEach(l=>{if(Math.abs(l.z-body)>body*0.2)return;const k=l.pg+"_"+l.c,b=bounds[k]||(bounds[k]={L:1e9,R:-1e9});b.L=Math.min(b.L,l.x0);b.R=Math.max(b.R,l.x1)});
+  const HEAD=/^(abstract|introduction|related work|background|preliminaries|methods?|approach|experiments?|experimental setup|results|evaluation|analysis|discussion|conclusions?|limitations|future work|references|bibliography|acknowledge?ments?|appendix|appendices)$/i;
+  const NUMHEAD=/^(\d+(\.\d+){0,2}\.?|[A-H](\.\d+){0,2}\.?)\s+[A-Z].{1,90}$/;
+  const ENDS=/[.!?:)"”]$/;
+  const blocks=[];let cur=null,prev=null,inRefs=false,titleDone=false,seenHead=false;
+  // a heading has real words: mostly letters, with at least one word of 3+ letters
+  const wordy=x=>/[A-Za-z]{3,}/.test(x)&&(x.match(/[A-Za-z]/g)||[]).length>=x.replace(/\s/g,"").length*0.6;
+  for(const l of lines){
+    const t=l.s,big=l.z>=body*1.15,bd=bounds[l.pg+"_"+l.c]||{L:l.x0,R:l.x1},short=l.x1<bd.R-body*3;
+    if(!titleDone&&l.pg===1&&l.z>=body*1.4&&t.length<200){
+      if(cur&&cur.k==="title"){cur.t+=" "+t;prev=l;continue}
+      if(!blocks.some(b=>b.k!=="p")){cur={k:"title",t,pg:1};blocks.push(cur);prev=l;continue}
+    }
+    if(cur&&cur.k==="title")titleDone=true;
+    const bare=t.replace(/[.:]$/,"").replace(/^(\d+(\.\d+)*|[A-H])\.?\s+/,"");
+    let head=false,lvl=2;
+    if(HEAD.test(bare)&&t.length<44&&/^[A-Z0-9]/.test(t)){head=true;lvl=/^\d+\.\d/.test(t)?3:2}
+    else if(t.length<100&&NUMHEAD.test(t)&&!/^0/.test(t)&&wordy(bare)&&!/[.,;:]$/.test(t)&&t.split(" ").length<=12&&(big||short)&&!/^\d+\.\d+\s*[A-Za-z]?$/.test(t)){head=true;lvl=/^(\d+|[A-H])\.\d/.test(t)?3:2}
+    else if(big&&titleDone&&seenHead&&t.length<120&&/^[A-Z]/.test(t)&&t.length>=8&&t.split(" ").length<=9&&!/=/.test(t)&&wordy(t)&&!/…|\.\.\.|[^\u0000-\u024f\u2018-\u201d\u2013\u2014]/.test(t)&&!/[.,;]$/.test(t)&&l.z<body*1.9){head=true}
+    if(head){seenHead=true;
+      if(cur&&cur.k==="h"&&prev&&prev.pg===l.pg&&prev.y-l.y<l.z*1.8&&cur.t.length<70&&!/^(\d|[A-H]\.)/.test(t))cur.t+=" "+t;
+      else{cur={k:"h",t,pg:l.pg,lvl};blocks.push(cur)}
+      inRefs=/^((\d+|[A-H])\.?\s*)?(references|bibliography)$/i.test(t);cur.refsHead=inRefs;prev=l;continue;
+    }
+    let np=!cur||cur.k!=="p"||!!cur.refs!==inRefs;
+    if(!np&&prev){
+      if(prev.pg===l.pg&&prev.c===l.c){
+        const gap=prev.y-l.y;
+        if(gap>Math.max(prev.z,l.z)*1.75||gap<0)np=true;
+        else if(prev.x1<bd.R-body*2.5&&ENDS.test(prev.s))np=true;
+        else if(l.x0>bd.L+body*0.9&&ENDS.test(prev.s))np=true;
+      }else if(ENDS.test(prev.s)&&!/^[a-z]/.test(t))np=true;
+      if(inRefs&&/^(\[\d+\]|\d+\.\s)/.test(t))np=true;
+    }
+    if(np){cur={k:"p",t,pg:l.pg,refs:inRefs};blocks.push(cur)}
+    else cur.t=/[a-z][-\u00ad\u2010]$/.test(cur.t)&&/^[a-z]/.test(t)?cur.t.slice(0,-1)+t:cur.t+" "+t;
+    prev=l;
+  }
+  for(let i=blocks.length-1;i>=0;i--){const b=blocks[i];if(b.k==="p"&&b.t.length<40&&!/[A-Za-z]{4,}/.test(b.t))blocks.splice(i,1)}
+  blocks.forEach(b=>b.n=NORM(b.t));
+  // abstract: the paragraph after an "Abstract" heading, or one that starts with "Abstract"
+  let ai=blocks.findIndex(b=>b.k==="h"&&/^abstract$/i.test(b.t.replace(/[.:]/g,"").trim()));
+  if(ai>=0&&blocks[ai+1]&&blocks[ai+1].k==="p")ai=ai+1;
+  else{ai=blocks.findIndex(b=>b.k==="p"&&/^abstract\b/i.test(b.t));if(ai>=0)blocks[ai].t=blocks[ai].t.replace(/^abstract[\s.:—–-]*/i,"")}
+  if(ai<0)ai=blocks.findIndex(b=>b.k==="p"&&b.t.length>400);
+  R.absIdx=ai;R.blocks=blocks;
+  if(ai>=0&&ready){const a=blocks[ai].t.slice(0,3000),s=st(R.pid);if(s.abs!==a)save(R.pid,{abs:a,absPg:blocks[ai].pg},0)}
+  return blocks;
+}
+function findQuote(q){
+  if(!R||!R.blocks)return null;
+  const parts=String(q).split(/\s*(?:\.\.\.|…)\s*/).map(x=>NORM(x).replace(/^["']+|["']+$/g,"")).filter(x=>x.length>=8);
+  if(!parts.length)return null;
+  for(let i=0;i<R.blocks.length;i++)if(parts.every(x=>R.blocks[i].n.includes(x)))return {b:i,pg:R.blocks[i].pg};
+  return null;
+}
+
+/* -------- html -------- */
+function getPdfPanel(p,msg){
+  const l=pdfLinkOf(p);
+  return `<div class="panel drop" id="drop"><h2 style="margin-bottom:10px">Read it here</h2>
+<p class="sub" style="margin:0 auto 18px">${p.custom?"":p.id==="sd3"?"This paper's PDF is 34 MB, too large to bundle with the app. ":p.arxiv?"":"This paper isn't on arXiv, so it can't be bundled with the app. "}${l?`Get the PDF from <a href="${esc(l)}" target="_blank" rel="noopener">arXiv ↗</a>, then choose it below. On a phone: open it, tap Share, then Save to Files.`:"Choose the paper's PDF below."} ${assets?"It's saved to your library, so it opens here on all your devices.":"Outside Claude it isn't saved, so you'd choose it again next time."}</p>
+<label class="btn pri">Choose PDF<input type="file" accept="application/pdf,.pdf" id="pdffile" hidden></label><p class="meta" style="margin-top:10px">or drop it here</p>
+<p class="meta" id="pdfmsg">${esc(msg||"")}</p></div>`;
+}
+function readerHtml(p){
+  const s=st(p.id),c=chats[p.id]||[],hasSrc=!!srcFor(p)||(R&&R.pid===p.id);
+  return `<div class="rbar" id="rbar" ${hasSrc?"":"hidden"}>
+<div class="seg" role="group" aria-label="View"><button data-rmode="text" aria-pressed="${readMode==="text"}">Text</button><button data-rmode="pages" aria-pressed="${readMode==="pages"}">Pages</button></div>
+<select id="tocsel" style="width:auto;max-width:220px;min-height:40px;padding:6px 10px" aria-label="Jump to section" ${readMode==="text"?"":"hidden"}><option value="">Contents</option></select>
+<span id="pagectl" class="controls" ${readMode==="pages"?"":"hidden"}><button class="btn sm" id="pgprev" aria-label="Previous page">‹</button><input id="pgin" type="number" min="1" inputmode="numeric" style="width:4.4em;min-height:36px;padding:4px 8px" aria-label="Page number"><span class="meta">of <span id="pgn">?</span></span><button class="btn sm" id="pgnext" aria-label="Next page">›</button>
+<button class="btn sm" id="zout" aria-label="Zoom out">−</button><span class="readout" id="zv">100%</span><button class="btn sm" id="zin" aria-label="Zoom in">+</button></span>
+<button class="btn sm pri" id="askpage">${readMode==="text"?"Explain this section":"Explain this page"}</button>
+${s.pdf?`<label class="btn sm">Replace PDF<input type="file" accept="application/pdf,.pdf" id="pdffile2" hidden></label><button class="btn sm" id="pdfdel">Remove PDF</button>`:""}</div>
+<div class="reader ${readMode}" id="reader"><nav class="toc" id="toc" aria-label="Contents"></nav>
+<div id="rview">${hasSrc?`<div style="text-align:center;padding:50px 0"><p class="meta" id="rprog">Opening the PDF…</p><div class="prog1"><b id="rprogb"></b></div></div>`:getPdfPanel(p)}</div>
+<aside class="rside" id="rside" aria-label="Tutor, highlights and notes">
+<div class="controls" style="justify-content:space-between"><div class="seg" role="group" aria-label="Side panel"><button data-side="tutor" aria-pressed="true">Tutor</button><button data-side="hl" aria-pressed="false">Highlights</button><button data-side="notes" aria-pressed="false">Notes</button></div><button class="btn sm rclose" id="rclose">Close</button></div>
+<div id="side-tutor" style="display:grid;gap:12px"><p class="meta" style="margin:0">Select any text to explain it, get an analogy, highlight it or quote it in your notes.</p>
+<div class="chat" id="chat">${c.map((m,i)=>msgHtml(m,i)).join("")}</div>
+<form id="askform" class="controls"><input id="askq" type="text" placeholder="Ask about this paper" value="${esc(drafts["askq_"+p.id]||"")}" style="flex:1 1 160px" aria-label="Question"><button class="btn pri" id="asksend">Ask</button></form></div>
+<div id="side-hl" hidden></div>
+<div id="side-notes" hidden><textarea id="notes-ta" class="note-ta" style="min-height:260px" placeholder="${ready?"Your notes on this paper":"Loading your notes…"}" ${ready?"":"disabled"} aria-label="Notes">${esc(s.notes||"")}</textarea><p class="meta" id="notestat"></p></div>
+</aside></div>
+<button class="btn pri fab" id="rfab">Tutor &amp; notes</button>
+<div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="analogy">Analogy</button><button data-sel="hl">Highlight</button><button data-sel="note">Quote in notes</button></div>`;
+}
+function markup(t,hls,flash){
+  const rs=[];
+  for(const h of hls){const x=String(h.t).replace(/\s+/g," ");if(x.length<3)continue;const i=t.indexOf(x);if(i>=0)rs.push([i,i+x.length,"hl"])}
+  if(flash){const i=t.indexOf(flash);if(i>=0)rs.push([i,i+flash.length,"flash"])}
+  rs.sort((a,b)=>a[0]-b[0]);let out="",pos=0;
+  for(const [a,b,c] of rs){if(a<pos)continue;out+=esc(t.slice(pos,a))+`<mark class="${c}">`+esc(t.slice(a,b))+"</mark>";pos=b}
+  return out+esc(t.slice(pos));
+}
+function articleHtml(p,flash){
+  const hls=st(p.id).hl||[],out=[],refs=[];let lastPg=0;
+  R.blocks.forEach((b,i)=>{
+    const fl=flash&&flash.b===i?flash.t:null;
+    if(b.refs&&b.k==="p"){refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,fl)}</p>`);return}
+    if(b.k==="title"){out.push(`<div class="ptitle" data-b="${i}">${esc(b.t)}</div>`);return}
+    if(b.k==="h"){if(b.refsHead){out.push("\u0000REFS");return}out.push(`<h${b.lvl} id="sec${i}" data-b="${i}" data-pg="${b.pg}">${esc(b.t)}</h${b.lvl}>`);return}
+    if(lastPg&&b.pg!==lastPg)out.push(`<span class="pgmark">Page ${b.pg}</span>`);lastPg=b.pg;
+    out.push(`<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl)}</p>`);
+  });
+  let h=out.join("");const det=refs.length?`<details><summary>References (${refs.length})</summary>${refs.join("")}</details>`:"";
+  h=h.includes("\u0000REFS")?h.replace("\u0000REFS",det):h+det;
+  return `<article class="article" id="article">${h||`<p class="empty">This PDF has no selectable text (it may be scanned). Switch to Pages to read it.</p>`}</article>`;
+}
+
+/* -------- page view -------- */
+async function layoutPages(){
+  const box=$("#rview");if(!box||!R)return;
+  const myR=R;$("#pgn").textContent=R.doc.numPages;
+  const v1=(await R.doc.getPage(1)).getViewport({scale:1});if(myR!==R||!box.isConnected||readMode!=="pages")return;
+  R.scale=Math.max(260,box.clientWidth-8)/v1.width*R.zoom;$("#zv").textContent=Math.round(R.zoom*100)+"%";
+  box.innerHTML=`<div id="rpages">${Array.from({length:R.doc.numPages},(_,i)=>`<div class="pg" data-n="${i+1}" data-pg="${i+1}" style="width:${v1.width*R.scale}px;height:${v1.height*R.scale}px" aria-label="Page ${i+1}"></div>`).join("")}</div>`;
+  if(R.io)R.io.disconnect();if(R.vis)R.vis.disconnect();
+  R.io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)renderPage(e.target)}),{rootMargin:"1200px 0px"});
+  R.vis=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){const n=+e.target.dataset.n;R.cur=n;const pi=$("#pgin");if(pi&&document.activeElement!==pi)pi.value=n;if(ready&&st(R.pid).page!==n)save(R.pid,{page:n},4000)}},{rootMargin:"-45% 0px -45% 0px"});
+  box.querySelectorAll(".pg").forEach(d=>{R.io.observe(d);R.vis.observe(d)});
+  $("#pgin").value=R.cur;if(R.cur>1)goPage(R.cur,"auto");
+}
+async function renderPage(div){
+  if(div.dataset.done)return;div.dataset.done=1;const myR=R,n=+div.dataset.n;
+  try{
+    const page=await R.doc.getPage(n);if(myR!==R||!div.isConnected)return;
+    const vp=page.getViewport({scale:R.scale});div.style.setProperty("--scale-factor",vp.scale);
+    const cv=document.createElement("canvas"),d=Math.min(devicePixelRatio||1,2);
+    cv.width=Math.floor(vp.width*d);cv.height=Math.floor(vp.height*d);cv.style.width=vp.width+"px";cv.style.height=vp.height+"px";div.appendChild(cv);
+    await page.render({canvasContext:cv.getContext("2d"),viewport:vp,transform:d!==1?[d,0,0,d,0,0]:undefined}).promise;
+    const tc=await page.getTextContent();if(myR!==R)return;
+    const tl=document.createElement("div");tl.className="textLayer";div.appendChild(tl);
+    window.pdfjsLib.renderTextLayer({textContentSource:tc,container:tl,viewport:vp,textDivs:[]});
+  }catch(e){console.warn(e);delete div.dataset.done}
+}
+function goPage(n,behavior){if(!R)return;n=Math.max(1,Math.min(R.doc.numPages,n|0));R.cur=n;const d=document.querySelector(`.pg[data-n="${n}"]`);if(d)d.scrollIntoView({block:"start",behavior:behavior||(reduce?"auto":"smooth")})}
+async function pageText(n){if(!R)return "";if(R.text[n])return R.text[n];const tc=await (await R.doc.getPage(n)).getTextContent();return R.text[n]=tc.items.map(i=>i.str+(i.hasEOL?"\n":" ")).join("")}
+
+/* -------- text view -------- */
+let tocIO=null;
+async function showText(p,flash){
+  const box=$("#rview");if(!box||!R)return;
+  const pr=$("#rprog"),pb=$("#rprogb");
+  if(!R.blocks){if(pr)pr.textContent="Pulling the exact text out of the PDF…";await extract((i,n)=>{if(pb)pb.style.width=(i/n*100)+"%";if(pr)pr.textContent=`Pulling the exact text out of the PDF… page ${i} of ${n}`})}
+  if(!box.isConnected||readMode!=="text"||!R||R.pid!==p.id)return;
+  box.innerHTML=articleHtml(p,flash);
+  const hs=R.blocks.map((b,i)=>[b,i]).filter(([b])=>b.k==="h"&&!b.refsHead&&!b.refs);
+  $("#toc").innerHTML=hs.slice(0,80).map(([b,i])=>`<a href="#${esc(p.id)}-read" data-sec="${i}" class="${b.lvl===3?"sub2":""}">${esc(b.t.length>60?b.t.slice(0,60)+"…":b.t)}</a>`).join("");
+  const sel=$("#tocsel");sel.innerHTML=`<option value="">Contents</option>`+hs.slice(0,80).map(([b,i])=>`<option value="${i}">${esc((b.lvl===3?"  ":"")+(b.t.length>50?b.t.slice(0,50)+"…":b.t))}</option>`).join("");
+  const go=i=>{const el=document.getElementById("sec"+i);if(el)el.scrollIntoView({behavior:reduce?"auto":"smooth"})};
+  document.querySelectorAll("[data-sec]").forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.sec)});
+  sel.onchange=()=>{if(sel.value)go(sel.value);sel.value=""};
+  if(tocIO)tocIO.disconnect();
+  tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const i=e.target.id.slice(3);document.querySelectorAll("#toc a").forEach(a=>a.classList.toggle("on",a.dataset.sec===i))}}),{rootMargin:"-130px 0px -70% 0px"});
+  hs.forEach(([b,i])=>{const el=document.getElementById("sec"+i);if(el)tocIO.observe(el)});
+  if(flash){const m=box.querySelector("mark.flash")||box.querySelector(`[data-b="${flash.b}"]`);if(m)setTimeout(()=>m.scrollIntoView({block:"center",behavior:reduce?"auto":"smooth"}),60)}
+  else{const pg=st(p.id).page;if(pg>1){const el=box.querySelector(`p[data-pg="${pg}"]`);if(el)el.scrollIntoView({block:"start"})}}
+  R.pgIO&&R.pgIO.disconnect();
+  R.pgIO=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){const n=+e.target.dataset.pg;if(n&&ready&&st(p.id).page!==n){R.cur=n;save(p.id,{page:n},4000)}}},{rootMargin:"-45% 0px -50% 0px"});
+  box.querySelectorAll("p[data-pg]").forEach(el=>R.pgIO.observe(el));
+  renderHl(p);
+}
+function currentSection(){
+  if(!R||!R.blocks)return null;const ps=[...document.querySelectorAll("#article [data-b]")];
+  let top=ps.find(el=>el.getBoundingClientRect().bottom>140);if(!top)return null;
+  let i=+top.dataset.b,s=i;while(s>0&&R.blocks[s].k!=="h")s--;
+  let e=s+1;while(e<R.blocks.length&&R.blocks[e].k!=="h")e++;
+  return {title:R.blocks[s].k==="h"?R.blocks[s].t:"Opening",text:R.blocks.slice(s,e).map(b=>b.t).join("\n\n"),pg:R.blocks[s].pg};
+}
+function jumpTo(p,q){
+  const f=findQuote(q);if(!f){toast("Couldn't find that passage word for word");return}
+  const raw=R.blocks[f.b].t,first=String(q).split(/\s*(?:\.\.\.|…)\s*/)[0].replace(/^["“]+|["”]+$/g,"").replace(/\s+/g," ").trim();
+  showText(p,{b:f.b,t:raw.includes(first)?first:null});
+}
+
+/* -------- highlights -------- */
+function renderHl(p){
+  const el=$("#side-hl");if(!el)return;const hl=st(p.id).hl||[];
+  el.innerHTML=hl.length?`<ul class="hlist">${hl.map((h,i)=>`<li>${esc(h.t)}<div class="meta" style="font-family:var(--sans)">Page ${esc(h.pg||"?")}</div><div class="acts"><button class="btn sm" data-hgo="${i}">Show</button><button class="btn sm" data-hask="${i}">Explain</button><button class="btn sm" data-hdel="${i}">Remove</button></div></li>`).join("")}</ul>`:`<p class="empty">Select text and choose Highlight. Highlights sync with your notes.</p>`;
+  el.querySelectorAll("[data-hgo]").forEach(b=>b.onclick=()=>{const h=hl[+b.dataset.hgo];if(readMode!=="text"){setReadMode("text");pendingJump={pid:p.id,q:h.t};rerenderKeep()}else jumpTo(p,h.t);$("#rside").classList.remove("open")});
+  el.querySelectorAll("[data-hask]").forEach(b=>b.onclick=()=>{const h=hl[+b.dataset.hask];openSide("tutor");askPassage(p,h.t,h.pg,"explain")});
+  el.querySelectorAll("[data-hdel]").forEach(b=>b.onclick=()=>{const n=hl.slice();n.splice(+b.dataset.hdel,1);if(save(p.id,{hl:n},0)){renderHl(p);if(readMode==="text"&&R&&R.blocks)rerenderArticleKeep(p)}});
+}
+function rerenderArticleKeep(p){const y=scrollY;const box=$("#rview");if(box&&R&&R.blocks){box.querySelector("#article").outerHTML=articleHtml(p);scrollTo(0,y)}}
+function addHighlights(p,text,pg){
+  const parts=String(text).split(/\n+/).map(s=>s.replace(/\s+/g," ").trim()).filter(s=>s.length>2);
+  const hl=(st(p.id).hl||[]).concat(parts.map(t=>({t:t.slice(0,1500),pg,ts:Date.now()}))).slice(-300);
+  if(save(p.id,{hl},0)){toast(parts.length>1?`${parts.length} highlights saved`:"Highlighted");renderHl(p);if(readMode==="text")rerenderArticleKeep(p)}
+}
+
+/* -------- shared actions -------- */
+function openSide(which){
+  const side=$("#rside");if(!side)return;side.classList.add("open");
+  document.querySelectorAll("[data-side]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.side===which));
+  $("#side-tutor").hidden=which!=="tutor";$("#side-hl").hidden=which!=="hl";$("#side-notes").hidden=which!=="notes";
+}
+function askPassage(p,t,n,kind){
+  const short=t.length>70?t.slice(0,70)+"…":t;
+  const task=kind==="explain"?"Explain what this passage means in plain language, define every term and symbol in it, and say why it matters for the paper's argument.":"Give an everyday analogy for what this passage describes, then say where the analogy breaks down.";
+  ask(p,`Passage from page ${n} of the paper (exact text from the PDF):\n"""${t}"""\n\n${task}`,(kind==="explain"?"Explain: ":"Analogy for: ")+"“"+short+"”");
+}
+function appendNote(p,add){const prev=(st(p.id).notes||"").trimEnd(),v=(prev?prev+"\n\n":"")+add;if(!save(p.id,{notes:v},0))return false;const ta=$("#notes-ta");if(ta)ta.value=v;return true}
+function wireNotes(p){const ta=$("#notes-ta"),stat=$("#notestat");if(!ta)return;ta.oninput=()=>{save(p.id,{notes:ta.value},800);stat.textContent="Saving…";clearTimeout(ta._t);ta._t=setTimeout(()=>stat.textContent=mode==="db"?"Saved and synced.":"Saved on this device.",1300)}}
+
+/* -------- choosing a file -------- */
+function wireGet(p){
+  const f=$("#pdffile");if(f)f.onchange=()=>f.files[0]&&handleFile(p,f.files[0]);
+  const d=$("#drop");if(!d)return;
+  d.ondragover=e=>{e.preventDefault();d.classList.add("over")};d.ondragleave=()=>d.classList.remove("over");
+  d.ondrop=e=>{e.preventDefault();d.classList.remove("over");const file=e.dataTransfer.files[0];if(file)handleFile(p,file)};
+}
+async function handleFile(p,file){
+  if(!(file.type==="application/pdf"||/\.pdf$/i.test(file.name))){toast("That isn't a PDF");return}
+  if(file.size>32*1024*1024){toast("That PDF is over 32 MB, too big to save");return}
+  if(R&&R.pid===p.id){R.doc.destroy();R=null}
+  $("#rbar").hidden=false;$("#rview").innerHTML=`<div style="text-align:center;padding:50px 0"><p class="meta" id="rprog">Opening the PDF…</p><div class="prog1"><b id="rprogb"></b></div></div>`;
+  const ok=await openDoc(p,{data:new Uint8Array(await file.arrayBuffer())});
+  if(!ok){$("#rview").innerHTML=getPdfPanel(p,"Couldn't open that file as a PDF.");wireGet(p);return}
+  showView(p);
+  if(!assets){toast("Opened. Outside Claude it isn't saved, so choose it again next time.");return}
+  if(!ready){toast("Opened, but your library hasn't loaded, so it isn't saved yet.");return}
+  try{
+    setSync("Saving PDF…");
+    const r=await assets.upload(file.type==="application/pdf"?file:new Blob([await file.arrayBuffer()],{type:"application/pdf"}));
+    const old=st(p.id).pdf;save(p.id,{pdf:r.id,pdfName:file.name.slice(0,200),page:1},0);
+    if(old&&old!==r.id)assets.delete(old).catch(()=>{});
+    toast("PDF saved. It opens here on your other devices too.");
+  }catch(e){toast(e&&e.message?String(e.message).slice(0,120):"Couldn't save the PDF; it's open for now.")}
+  setSync(mode==="db"?"Synced across your devices":"Saved on this device only");
+}
+function showView(p){
+  if(!R||R.pid!==p.id)return;
+  if(pendingJump&&pendingJump.pid===p.id&&readMode==="text"){const q=pendingJump.q;pendingJump=null;showText(p).then(()=>jumpTo(p,q));return}
+  if(readMode==="text")showText(p);else layoutPages();
+}
+
+/* -------- wiring -------- */
+function wireReader(p){
+  wireGet(p);wireAsk(p);wireNotes(p);renderHl(p);
+  document.querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>openSide(b.dataset.side));
+  $("#rfab").onclick=()=>openSide("tutor");$("#rclose").onclick=()=>$("#rside").classList.remove("open");
+  document.querySelectorAll("[data-rmode]").forEach(b=>b.onclick=()=>{if(readMode===b.dataset.rmode)return;setReadMode(b.dataset.rmode);rerenderKeep()});
+  $("#pgprev").onclick=()=>goPage(R.cur-1);$("#pgnext").onclick=()=>goPage(R.cur+1);$("#pgin").onchange=e=>goPage(+e.target.value);
+  const zoom=f=>{if(!R)return;R.zoom=Math.max(0.5,Math.min(3,Math.round((R.zoom+f)*100)/100));layoutPages()};
+  $("#zout").onclick=()=>zoom(-0.25);$("#zin").onclick=()=>zoom(0.25);
+  const f2=$("#pdffile2");if(f2)f2.onchange=()=>f2.files[0]&&handleFile(p,f2.files[0]);
+  const del=$("#pdfdel");if(del)del.onclick=()=>{
+    if(!del.dataset.sure){del.dataset.sure=1;del.textContent="Tap again to remove";return}
+    const old=st(p.id).pdf;if(old&&assets)assets.delete(old).catch(()=>{});
+    save(p.id,{pdf:null,pdfName:null,page:1},0);if(R&&R.pid===p.id){R.doc.destroy();R=null}rerenderKeep();
+  };
+  $("#askpage").onclick=async()=>{
+    if(!R)return;openSide("tutor");
+    if(readMode==="text"){const s=currentSection();if(!s)return;
+      ask(p,`Here is the section "${s.title}" of the paper, exact text extracted from the PDF (equations may be garbled):\n"""${s.text.slice(0,8000)}"""\n\nExplain what this section says, step by step, for a reader with a CS degree who is new to ML research. Point out the one or two most important ideas or equations and what each symbol means.`,`Explain the section “${s.title.slice(0,60)}”`)}
+    else{const n=R.cur,t=(await pageText(n)).trim();if(!t){toast("This page has no selectable text");return}
+      ask(p,`Here is the text of page ${n} of the paper, extracted from the PDF so the layout may be messy:\n"""${t.slice(0,7000)}"""\n\nExplain what this page says, step by step, for a reader with a CS degree who is new to ML research. Point out the one or two most important ideas or equations and what each symbol means.`,`Explain page ${n}`)}
+  };
+  // selection toolbar
+  const bar=$("#selbar");let selText="",selPage=0,hideT;
+  const onSel=()=>{
+    const s=getSelection(),t=s?String(s).trim():"",box=$("#rview");
+    if(t.length>1&&box&&s.anchorNode&&box.contains(s.anchorNode)){
+      clearTimeout(hideT);selText=t.slice(0,3000);const el=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement,pg=el&&el.closest("[data-pg]");selPage=pg?+pg.dataset.pg:(R?R.cur:0);bar.hidden=false;
+    }else{clearTimeout(hideT);hideT=setTimeout(()=>bar.hidden=true,250)}
+  };
+  bar.addEventListener("pointerdown",e=>e.preventDefault());
+  bar.querySelectorAll("[data-sel]").forEach(b=>b.onclick=()=>{
+    if(!selText)return;const t=selText,n=selPage,k=b.dataset.sel;
+    if(k==="note"){if(appendNote(p,`> ${t.replace(/\s*\n\s*/g," ")}\n(p. ${n})`)){toast("Quoted in your notes");openSide("notes")}}
+    else if(k==="hl")addHighlights(p,t,n);
+    else{openSide("tutor");askPassage(p,t,n,k)}
+    getSelection().removeAllRanges();bar.hidden=true;
+  });
+  document.addEventListener("selectionchange",onSel);
+  let lastW=$("#rview").clientWidth;
+  const ro=new ResizeObserver(()=>{const w=$("#rview")?.clientWidth||0;if(R&&R.pid===p.id&&readMode==="pages"&&Math.abs(w-lastW)>40){lastW=w;layoutPages()}});ro.observe($("#rview"));
+  cleanup=()=>{document.removeEventListener("selectionchange",onSel);ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
+  if(R&&R.pid===p.id)showView(p);
+  else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF. Choose the file again.");wireGet(p)}});
+}
+
+/* -------- paper map, built by Claude from the exact text -------- */
+async function buildMap(p,btn){
+  const msg=$("#mapmsg");btn.disabled=true;
+  const say=t=>{if(msg)msg.textContent=t};
+  say("Opening the PDF…");
+  if(!(await ensureDoc(p))){btn.disabled=false;say("");toast("Load the PDF in the Read tab first");location.hash=p.id+"-read";return}
+  say("Reading the text…");await extract((i,n)=>say(`Reading the text… page ${i} of ${n}`));
+  const body=R.blocks.filter(b=>!b.refs&&!b.refsHead).map(b=>b.k==="h"?"\n## "+b.t:b.k==="title"?"# "+b.t:b.t).join("\n");
+  if(body.length<500){btn.disabled=false;say("");toast("This PDF has too little selectable text to map");return}
+  say("Claude is reading the paper…");
+  try{
+    const v=await sample.json(`Below is the full text of a research paper, extracted from its PDF (equations and tables may be garbled). Build a structured map of it for a reader with a computer science degree who is new to ML research.
+Every "quote" field must be copied exactly, word for word, from the text below: one sentence or clause of 8 to 40 words, with no ellipses and no changes. Summaries are your own plain words.
+Return JSON only, in this shape:
+{"oneLine": "one plain sentence on what the paper does",
+ "problem": {"summary": "...", "quote": "..."},
+ "idea": {"summary": "the key insight", "quote": "..."},
+ "method": [{"step": "short step", "quote": "..."}],  (3 to 5 steps)
+ "results": [{"claim": "...", "number": "the headline figure, such as 28.4 BLEU, or empty", "quote": "..."}],  (2 to 4)
+ "limits": [{"summary": "...", "quote": "..."}],  (1 to 3, including ones the authors admit)
+ "equations": [{"latex": "clean KaTeX-compatible LaTeX for a key equation", "meaning": "one sentence"}]}  (0 to 3)
+
+PAPER TEXT:
+"""${body.slice(0,60000)}"""`,{modelTier:"default"});
+    const S=(x,n)=>String(x??"").slice(0,n);
+    const qv=q=>{q=S(q,600).trim();if(!q)return null;const f=findQuote(q);return {q,ok:!!f,pg:f?f.pg:null}};
+    const one=x=>x&&typeof x==="object"?{summary:S(x.summary,500),quote:qv(x.quote)}:null;
+    const arr=(a,n)=>Array.isArray(a)?a.slice(0,n).filter(x=>x&&typeof x==="object"):[];
+    const map={oneLine:S(v&&v.oneLine,400),problem:one(v&&v.problem),idea:one(v&&v.idea),
+      method:arr(v&&v.method,6).map(x=>({step:S(x.step,300),quote:qv(x.quote)})),
+      results:arr(v&&v.results,5).map(x=>({claim:S(x.claim,300),number:S(x.number,30),quote:qv(x.quote)})),
+      limits:arr(v&&v.limits,4).map(one),
+      equations:arr(v&&v.equations,3).map(x=>({latex:S(x.latex,600),meaning:S(x.meaning,300)})).filter(x=>x.latex),ts:Date.now()};
+    if(!map.problem&&!map.method.length)throw {code:"empty"};
+    save(p.id,{map},0);
+    const ok=[map.problem,map.idea,...map.method,...map.results,...map.limits].map(x=>x&&x.quote).filter(Boolean);
+    toast(`Paper map built: ${ok.filter(x=>x.ok).length} of ${ok.length} quotes found word for word`);
+    if(cur.id===p.id&&cur.tab==="overview")rerenderKeep();
+  }catch(e){btn.disabled=false;say(e&&e.code==="rate_limited"?"Claude is busy; try again in a minute.":"Couldn't build the map. Try again.")}
+}
