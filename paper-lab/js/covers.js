@@ -2,9 +2,9 @@
    Each paper gets a flat cover in its track colour with a motif drawn from its core idea. */
 function hashStr(s){let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 function seeded(seed){let s=seed%2147483647||1;return()=>(s=s*16807%2147483647)/2147483647}
-const trackOf=p=>p.custom?hashStr(p.id)%5:p.tr;
+const trackOf=p=>p.custom?hashStr(p.id)%TC.length:p.tr;
 const shortOf=p=>p.s||String(p.t||"").replace(/[:(].*$/,"").split(/\s+/).slice(0,3).join(" ");
-const MOTIF_OF={backprop:"net",alexnet:"conv",word2vec:"embed",dqn:"grid",adam:"contour",bahdanau:"align",resnet:"skip",transformer:"attn",rlhf:"pref",bert:"mask",scaling:"power",gpt3:"bars",ddpm:"noise",vit:"patch",clip:"pairs",lora:"lowrank",instructgpt:"pref",cot:"steps",chinchilla:"power",superposition:"star",cai:"loop",llama:"bars",dpo:"pref",mamba:"wave",mixtral:"experts",llava:"pairs",sd3:"flow",react:"loop",verify:"steps",ttc:"tree",r1:"tree",monosem:"star",faking:"mask"};
+const MOTIF_OF={backprop:"net",alexnet:"conv",word2vec:"embed",dqn:"grid",adam:"contour",bahdanau:"align",resnet:"skip",transformer:"attn",rlhf:"pref",bert:"mask",scaling:"power",gpt3:"bars",ddpm:"noise",vit:"patch",clip:"pairs",lora:"lowrank",instructgpt:"pref",cot:"steps",chinchilla:"power",superposition:"star",cai:"loop",llama:"bars",dpo:"pref",mamba:"wave",mixtral:"experts",llava:"pairs",sd3:"flow",react:"loop",verify:"steps",ttc:"tree",r1:"tree",monosem:"star",faking:"mask",concrete:"shield",gcg:"mask",w2s:"pairs",control:"shield",sleeper:"mask",emergent:"noise",cotmon:"eye",iasr:"shield",implicit:"eye",rmcot:"eye",rhprobe:"star",pix2struct:"screen",mind2web:"screen",webarena:"screen",screenai:"screen",osworld:"screen",omniparser:"screen",uitars:"screen",genif:"screen",genui:"screen",qwenui:"screen",gemma4:"experts"};
 
 function motif(kind,r,ink,W,H){
   const o=[],P=(d,w=2,a=.9)=>o.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-opacity="${a}" stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -23,6 +23,13 @@ function motif(kind,r,ink,W,H){
   case "skip":{for(let i=0;i<4;i++){Rr(40+i*58,T+90,38,70,.35,6)}for(let i=0;i<4;i++)P(`M${59+i*58} ${T+90}C${59+i*58} ${T+30} ${117+i*58} ${T+30} ${117+i*58} ${T+90}`,3,.95);P(`M20 ${T+125}H${W-20}`,2,.6);break}
   case "attn":{const n=7,s=(W-70)/n;for(let i=0;i<n;i++)for(let j=0;j<n;j++){const a=Math.min(1,(i===j?.5:0)+Math.pow(r(),2.2)*(j<=i?1:.35));Rr(35+j*s+2,T+8+i*s+2,s-4,s-4,.1+.9*a,3)}break}
   case "pref":{Rr(36,T+30,96,150,.25,10);Rr(W-132,T+30,96,150,.9,10);P(`M${W/2-14} ${T+105}h28M${W/2+4} ${T+93}l12 12-12 12`,3.5,1);for(let i=0;i<4;i++){Rr(50,T+52+i*28,68*(.4+.6*r()),8,.6,4);Rr(W-118,T+52+i*28,68*(.4+.6*r()),8,.35,4)}break}
+  case "screen":{const x0=34,y0=T+14,w=W-68,h=B-T-40;Rr(x0,y0,w,h,.16,10);Rr(x0,y0,w,22,.35,10);[0,1,2].forEach(i=>C(x0+14+i*14,y0+11,4,.9));
+    let y=y0+36;for(let l=0;l<4;l++){let x=x0+14;const n=2+Math.floor(r()*3);for(let k=0;k<n;k++){const ww=(w-28-(n-1)*8)/n;Rr(x,y,ww,l===0?30:20,l===0?.5:.32,5);x+=ww+8}y+=l===0?44:32}
+    const cx=x0+w*.62,cy=y0+h*.62;Rr(x0+w*.48,y0+h*.55,w*.3,24,.95,12);P(`M${cx} ${cy}l0 26l7 -7l6 13l5 -2l-6 -13l10 0z`,2.4,1);break}
+  case "shield":{const cx=W/2,cy=T+(B-T)/2,s=(B-T)*.36;for(let k=3;k>=1;k--){const q=s*(.55+.2*k);P(`M${cx} ${cy-q}C${cx+q*.5} ${cy-q*.7} ${cx+q*.9} ${cy-q*.75} ${cx+q*.9} ${cy-q*.75}C${cx+q*.95} ${cy+q*.2} ${cx+q*.4} ${cy+q*.8} ${cx} ${cy+q}C${cx-q*.4} ${cy+q*.8} ${cx-q*.95} ${cy+q*.2} ${cx-q*.9} ${cy-q*.75}C${cx-q*.9} ${cy-q*.75} ${cx-q*.5} ${cy-q*.7} ${cx} ${cy-q}z`,k===1?3.2:1.6,k===1?1:.35)}
+    P(`M${cx-s*.35} ${cy}l${s*.25} ${s*.25}l${s*.45} ${-s*.5}`,5,1);break}
+  case "eye":{const cx=W/2,cy=T+(B-T)*.36,a=W*.36,b=a*.48;P(`M${cx-a} ${cy}Q${cx} ${cy-2*b} ${cx+a} ${cy}Q${cx} ${cy+2*b} ${cx-a} ${cy}z`,3,1);C(cx,cy,b*.62,.35);C(cx,cy,b*.3,1);
+    let y=cy+b*1.6+18;for(let l=0;l<5;l++){Rr(40,y,(W-80)*(.5+.5*r()),9,.28+(l===2?.6:0),4);y+=22}break}
   case "mask":{const words=7;let y=T+30;for(let l=0;l<5;l++){let x=34;for(let w=0;w<words&&x<W-50;w++){const ww=20+r()*34,m=r()<.22;Rr(x,y,ww,16,m?1:.3,4);x+=ww+8}y+=38}break}
   case "power":{for(let k=0;k<5;k++){const a=.25+k*.12;let d="";for(let i=0;i<=40;i++){const t=i/40,x=34+t*(W-68),L=Math.pow((t+.03)/.03,-a),y=T+20+(B-T-40)*(1-L)*(.55+k*.1);d+=(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)}P(d,2.6,.35+.15*k)}break}
   case "bars":{const n=9;for(let i=0;i<n;i++){const h=(B-T-30)*Math.exp(-i*.42)*(i?1:.98);Rr(34+i*(W-68)/n+3,B-h,(W-68)/n-6,h,i?.45:1,4)}break}
@@ -44,7 +51,7 @@ function motif(kind,r,ink,W,H){
 function cover(p,opt={}){
   const W=300,H=400,t=trackOf(p),bg=TC[t],ink=TI[t],r=seeded(hashStr(p.id));
   const kind=MOTIF_OF[p.id]||["net","attn","bars","embed","power","steps","noise"][hashStr(p.id)%7];
-  const name=shortOf(p),fs=name.length>13?34:name.length>9?42:50;
+  const name=shortOf(p),fs=Math.min(50,Math.floor(248/(name.length*.46)));
   return `<svg viewBox="0 0 ${W} ${H}" class="cov" role="img" aria-label="${esc(p.t)}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${bg}"/>${motif(kind,r,ink,W,H)}
 ${opt.mini?"":`<text x="24" y="28" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="600" fill="${ink}" fill-opacity=".85">${esc(p.y||"")}</text><text x="22" y="${H-34}" font-family="Instrument Serif,Georgia,serif" font-size="${fs}" fill="${ink}">${esc(name)}</text>`}</svg>`;
 }

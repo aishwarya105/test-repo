@@ -35,7 +35,7 @@ function mapSvg(){
     s+=`<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2-3} ${y2}" fill="none" stroke="${line}" stroke-width="1.6"/>`}));
   P.forEach(p=>{const {x,y}=pos[p.id],sv=st(p.id),status=sv.status||"todo",c=TC[p.tr];
     const fill=status==="read"?c:status==="reading"?`rgb(${mix(rgb(c),card,.78)})`:`rgb(${card})`,tc=status==="read"?TI[p.tr]:ink;
-    s+=`<a href="#${p.id}" aria-label="${esc(p.t)} (${p.y}), ${statusLabel[status]}"><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="16" fill="${fill}" stroke="${c}" stroke-width="${status==="todo"?1.6:2.2}"/><text x="${x+nodeW/2}" y="${y+20.5}" text-anchor="middle" style="fill:${tc}">${esc(p.s)}</text>${sv.pinned?`<circle cx="${x+nodeW-6}" cy="${y+4}" r="5" fill="${hot}" stroke="rgb(${card})" stroke-width="2"/>`:""}</a>`});
+    s+=`<a href="#${p.id}" aria-label="${esc(p.t)} (${p.y}), ${statusLabel[status]}"><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="16" fill="${fill}" stroke="${c}" stroke-width="${status==="todo"?1.6:2.2}"/><text x="${x+nodeW/2}" y="${y+20.5}" text-anchor="middle" style="fill:${tc}"${p.s.length*6.4>nodeW-14?` textLength="${nodeW-14}" lengthAdjust="spacingAndGlyphs"`:""}>${esc(p.s)}</text>${sv.pinned?`<circle cx="${x+nodeW-6}" cy="${y+4}" r="5" fill="${hot}" stroke="rgb(${card})" stroke-width="2"/>`:""}</a>`});
   return s+"</svg>";
 }
 function nextUp(){
@@ -62,13 +62,13 @@ function viewPath(){
   const withWhy=p=>rowHtml(p,`<div class="meta" style="margin-top:4px">${esc(firstSentence(p.tldr||""))}</div><div class="controls" style="margin-top:8px;gap:6px"><a class="btn sm" href="#${esc(p.id)}-read">Read</a><a class="btn sm" href="#${esc(p.id)}-simulate">Simulate</a><a class="btn sm" href="#${esc(p.id)}-related">Later work</a></div>`);
   return `<div class="in"><section class="hero" style="padding-bottom:8px">
 <div><h1>Read your way into <em>AI research</em></h1>
-<p class="lead">${P.length} landmark papers, from backpropagation in 1986 to the reasoning models of 2025, laid out on a timeline of what builds on what. Read each one here with a tutor beside it, pull out its exact text, play with simulations and run the code.</p>
+<p class="lead">${P.length} landmark papers, from backpropagation in 1986 to the safety research and computer-use agents of 2026, laid out on a timeline of what builds on what. Read each one here with a tutor beside it, pull out its exact text, play with simulations and run the code.</p>
 <div class="controls" style="margin-top:22px"><a class="btn pri" href="#${esc(f.id)}-read">${reading.length?"Continue reading":"Start reading"}</a><a class="btn" href="#library">Browse the library</a></div></div>
 <a class="feature hidesm" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
 </section>
 <section class="sec" style="padding-top:16px"><h2>The timeline</h2><p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>
 <div class="mapwrap"><div class="scroll">${mapSvg()}</div>
-<div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2025 →</span></div></div></section>
+<div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2026 →</span></div></div></section>
 <section class="sec grid">
 <div><h2 style="margin-bottom:14px">${reading.length?"Continue reading":"Start here"}</h2><ul class="list">${sug.map(withWhy).join("")}</ul>
 ${upNext.length?`<h3 style="margin:22px 0 10px">Up next</h3><ul class="list">${upNext.map(p=>rowHtml(p)).join("")}</ul>`:""}</div>

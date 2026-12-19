@@ -131,7 +131,7 @@ function findQuote(q){
 function getPdfPanel(p,msg){
   const l=pdfLinkOf(p);
   return `<div class="panel drop" id="drop"><h2 style="margin-bottom:10px">Read it here</h2>
-<p class="sub" style="margin:0 auto 18px">${p.custom?"":p.id==="sd3"?"This paper's PDF is 34 MB, too large to bundle with the app. ":p.arxiv?"":"This paper isn't on arXiv, so it can't be bundled with the app. "}${l?`Get the PDF from <a href="${esc(l)}" target="_blank" rel="noopener">arXiv ↗</a>, then choose it below. On a phone: open it, tap Share, then Save to Files.`:"Choose the paper's PDF below."} ${assets?"It's saved to your library, so it opens here on all your devices.":"Outside Claude it isn't saved, so you'd choose it again next time."}</p>
+<p class="sub" style="margin:0 auto 18px">${p.custom?"":["sd3","osworld","uitars"].includes(p.id)?"This paper's PDF is over 32 MB, too large to bundle with the app. ":p.arxiv?"":"This paper isn't on arXiv, so it can't be bundled with the app. "}${l?`Get the PDF from <a href="${esc(l)}" target="_blank" rel="noopener">arXiv ↗</a>, then choose it below. On a phone: open it, tap Share, then Save to Files.`:"Choose the paper's PDF below."} ${assets?"It's saved to your library, so it opens here on all your devices.":"Outside Claude it isn't saved, so you'd choose it again next time."}</p>
 <label class="btn pri">Choose PDF<input type="file" accept="application/pdf,.pdf" id="pdffile" hidden></label><p class="meta" style="margin-top:10px">or drop it here</p>
 <p class="meta" id="pdfmsg">${esc(msg||"")}</p></div>`;
 }

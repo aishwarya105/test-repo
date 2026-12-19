@@ -104,7 +104,7 @@ function relatedHtml(p){
   const found=st(p.id).found||[];
   return `<div style="max-width:900px">
 <h2 style="margin-bottom:6px">Later work worth reading</h2>
-<p class="meta" style="margin:0 0 12px">${items.length?"Papers that improved on this one, challenged or refuted it, explained it or replaced it. Curated up to mid-2025; use “Find newer work” below for the latest.":"No curated list for papers you added. Use “Find newer work” below."}</p>
+<p class="meta" style="margin:0 0 12px">${items.length?"Papers that improved on this one, challenged or refuted it, explained it or replaced it. Curated, with 2026 papers for the newest topics; use “Find newer work” below for the latest.":"No curated list for papers you added. Use “Find newer work” below."}</p>
 ${rels.length>1?`<div class="seg" role="group" aria-label="Filter by relation" style="margin-bottom:12px;flex-wrap:wrap">${[["all","All"]].concat(rels.map(r=>[r,REL[r]])).map(([k,l])=>`<button data-folf="${k}" aria-pressed="${folFilter===k}">${esc(l)}</button>`).join("")}</div>`:""}
 ${shown.length?`<ul class="list">${shown.map(f=>itemRow(f,`data-folpin="${items.indexOf(f)}"`)).join("")}</ul>`:""}
 <h2 style="margin:28px 0 6px">Find newer work</h2>
@@ -138,7 +138,7 @@ function latestHtml(){
   const feed=st("feed"),items=feed.items||[];
   const recent=P.filter(p=>p.y>=2024).sort((a,b)=>b.y-a.y);
   return `<section class="sec"><h2 style="margin-bottom:6px">Latest advances</h2>
-<p class="meta" style="margin:0 0 12px;max-width:70ch">The path runs to early 2025. ${sample?"Ask Claude to search the web for the notable papers of the last few months; each comes with the background paper to read first.":"Open Paper Lab in Claude to search the web for the newest papers."}</p>
+<p class="meta" style="margin:0 0 12px;max-width:70ch">The path runs to late 2026. ${sample?"Ask Claude to search the web for the notable papers of the last few months; each comes with the background paper to read first.":"Open Paper Lab in Claude to search the web for the newest papers."}</p>
 ${sample?`<div class="controls" style="margin-bottom:12px"><button class="btn pri" id="latest">${items.length?"Check again":"Find the latest papers"}</button>${feed.at?`<span class="meta">Last checked ${esc(new Date(feed.at).toLocaleDateString())}</span>`:""}</div>`:""}
 <div id="latestout">${items.length?`<ul class="list">${items.map((f,i)=>itemRow(f,`data-latestpin="${i}"`)).join("")}</ul>`:`<h3 style="margin:4px 0 8px">Newest in the path</h3><ul class="list">${recent.map(p=>rowHtml(p,`<div class="meta" style="margin-top:4px">${esc(p.tldr.split(/(?<=\.)\s/)[0])}</div>`)).join("")}</ul>`}</div></section>`;
 }
