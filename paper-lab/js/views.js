@@ -53,6 +53,14 @@ function bookHtml(p){
   return `<div class="book"><a href="#${esc(p.id)}" style="text-decoration:none;display:block"><div class="art">${cover(p)}</div><div class="bt">${esc(p.t)}</div><div class="bm">${esc(p.y||"")}${p.a?" · "+esc(String(p.a).split(",")[0]):""}</div></a>${s.status&&s.status!=="todo"?`<span class="badge">${pillFor(p.id)}</span>`:""}${pinBtn(p.id)}</div>`;
 }
 
+function rolesHtml(){
+  if(typeof ROLES==="undefined")return "";
+  const r=ROLES.find(x=>x.id===drafts.role)||ROLES[0],done=r.items.filter(([id])=>st(id).status==="read").length;
+  return `<section class="sec roles" id="roles"><h2>Reading lists for your next role</h2><p class="sub">An order to read in, with a note on why each paper matters for the job. Papers you mark Read are ticked off.</p>
+<div class="seg" role="group" aria-label="Role" style="margin:4px 0 14px;flex-wrap:wrap">${ROLES.map(x=>`<button data-role="${x.id}" aria-pressed="${x===r}">${esc(x.t)}</button>`).join("")}</div>
+<div class="rhead"><p class="meta" style="margin:0;font-size:15px">${esc(r.d)}</p><span class="readout">${done} of ${r.items.length} read</span></div>
+<ol class="rlist">${r.items.map(([id,why],i)=>{const p=getP(id);if(!p)return "";const s=st(id).status||"todo";return `<li><a class="ritem${s==="read"?" done":""}" href="#${esc(id)}" style="${trackVars(p)}"><span class="rn">${s==="read"?"✓":i+1}</span><span class="thumb" aria-hidden="true">${cover(p,{mini:true})}</span><span class="rt"><b>${esc(p.t)}</b><span class="meta">${esc(why)}</span><span class="meta rsub">${esc(TRACKS[p.tr])} · ${esc(p.y)}</span></span></a></li>`}).join("")}</ol></section>`;
+}
 function viewPath(){
   const {reading,next}=nextUp(),f=(reading[0]||next[0]||P[0]);
   const read=P.filter(p=>st(p.id).status==="read").length;
@@ -62,13 +70,14 @@ function viewPath(){
   const withWhy=p=>rowHtml(p,`<div class="meta" style="margin-top:4px">${esc(firstSentence(p.tldr||""))}</div><div class="controls" style="margin-top:8px;gap:6px"><a class="btn sm" href="#${esc(p.id)}-read">Read</a><a class="btn sm" href="#${esc(p.id)}-simulate">Simulate</a><a class="btn sm" href="#${esc(p.id)}-related">Later work</a></div>`);
   return `<div class="in"><section class="hero" style="padding-bottom:8px">
 <div><h1>Read your way into <em>AI research</em></h1>
-<p class="lead">${P.length} landmark papers, from backpropagation in 1986 to the safety research and computer-use agents of 2026, laid out on a timeline of what builds on what. Read each one here with a tutor beside it, pull out its exact text, play with simulations and run the code.</p>
+<p class="lead">${P.length} landmark papers, from backpropagation in 1986 to the safety, evaluation, integrity and computer-use research of 2026, laid out on a timeline of what builds on what. Read each one here with a tutor beside it, pull out its exact text, play with simulations and run the code.</p>
 <div class="controls" style="margin-top:22px"><a class="btn pri" href="#${esc(f.id)}-read">${reading.length?"Continue reading":"Start reading"}</a><a class="btn" href="#library">Browse the library</a></div></div>
 <a class="feature hidesm" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
 </section>
 <section class="sec" style="padding-top:16px"><h2>The timeline</h2><p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>
 <div class="mapwrap"><div class="scroll">${mapSvg()}</div>
 <div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2026 →</span></div></div></section>
+${rolesHtml()}
 <section class="sec grid">
 <div><h2 style="margin-bottom:14px">${reading.length?"Continue reading":"Start here"}</h2><ul class="list">${sug.map(withWhy).join("")}</ul>
 ${upNext.length?`<h3 style="margin:22px 0 10px">Up next</h3><ul class="list">${upNext.map(p=>rowHtml(p)).join("")}</ul>`:""}</div>
@@ -194,7 +203,7 @@ function after(){
     $("#addq").oninput=e=>drafts.addq=e.target.value;
     $("#addform").onsubmit=e=>{e.preventDefault();addPaper()};
   }
-  if(cur.view==="path"){wireLatest();const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
+  if(cur.view==="path"){wireLatest();document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{drafts.role=b.dataset.role;const y=scrollY;render();scrollTo(0,y)});const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
   if(cur.view==="notes"){const q=$("#noteq");q.oninput=()=>{drafts.noteq=q.value;const pos=q.selectionStart;render();const n=$("#noteq");n.focus();n.setSelectionRange(pos,pos)}}
   if(cur.view!=="paper")return;
   const p=getP(cur.id);

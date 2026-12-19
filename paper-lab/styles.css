@@ -246,3 +246,13 @@ canvas{display:block;width:100%;border-radius:14px;background:var(--zone);touch-
 
 @media(max-width:860px){.hidesm{display:none!important}}
 @media(max-width:600px){.hero h1{font-size:40px}.hero .lead{font-size:16.5px;line-height:1.5;margin-top:12px}.hero{padding-top:22px;gap:18px}}
+
+.roles .rhead{display:flex;gap:16px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.rlist{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+.ritem{display:grid;grid-template-columns:30px 40px minmax(0,1fr);gap:12px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);text-decoration:none;color:var(--ink);height:100%;box-sizing:border-box}
+.ritem:hover{border-color:var(--tc)}
+.ritem .rn{width:28px;height:28px;border-radius:99px;display:grid;place-items:center;font:600 13px/1 var(--sans);border:1.5px solid var(--tc);color:var(--ink)}
+.ritem.done .rn{background:var(--tc);color:var(--ti)}
+.ritem .thumb{width:40px;aspect-ratio:3/4;border-radius:5px;overflow:hidden;display:block}.ritem .thumb svg{width:100%;height:100%;display:block}
+.ritem .rt{display:grid;gap:3px;min-width:0}.ritem .rt b{font-weight:600;font-size:15px;line-height:1.3}
+.ritem .rt .meta{font-size:13.5px}.ritem .rsub{font-size:12.5px;opacity:.8}

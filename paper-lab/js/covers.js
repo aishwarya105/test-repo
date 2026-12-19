@@ -4,7 +4,7 @@ function hashStr(s){let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0
 function seeded(seed){let s=seed%2147483647||1;return()=>(s=s*16807%2147483647)/2147483647}
 const trackOf=p=>p.custom?hashStr(p.id)%TC.length:p.tr;
 const shortOf=p=>p.s||String(p.t||"").replace(/[:(].*$/,"").split(/\s+/).slice(0,3).join(" ");
-const MOTIF_OF={backprop:"net",alexnet:"conv",word2vec:"embed",dqn:"grid",adam:"contour",bahdanau:"align",resnet:"skip",transformer:"attn",rlhf:"pref",bert:"mask",scaling:"power",gpt3:"bars",ddpm:"noise",vit:"patch",clip:"pairs",lora:"lowrank",instructgpt:"pref",cot:"steps",chinchilla:"power",superposition:"star",cai:"loop",llama:"bars",dpo:"pref",mamba:"wave",mixtral:"experts",llava:"pairs",sd3:"flow",react:"loop",verify:"steps",ttc:"tree",r1:"tree",monosem:"star",faking:"mask",concrete:"shield",gcg:"mask",w2s:"pairs",control:"shield",sleeper:"mask",emergent:"noise",cotmon:"eye",iasr:"shield",implicit:"eye",rmcot:"eye",rhprobe:"star",pix2struct:"screen",mind2web:"screen",webarena:"screen",screenai:"screen",osworld:"screen",omniparser:"screen",uitars:"screen",genif:"screen",genui:"screen",qwenui:"screen",gemma4:"experts"};
+const MOTIF_OF={backprop:"net",alexnet:"conv",word2vec:"embed",dqn:"grid",adam:"contour",bahdanau:"align",resnet:"skip",transformer:"attn",rlhf:"pref",bert:"mask",scaling:"power",gpt3:"bars",ddpm:"noise",vit:"patch",clip:"pairs",lora:"lowrank",instructgpt:"pref",cot:"steps",chinchilla:"power",superposition:"star",cai:"loop",llama:"bars",dpo:"pref",mamba:"wave",mixtral:"experts",llava:"pairs",sd3:"flow",react:"loop",verify:"steps",ttc:"tree",r1:"tree",monosem:"star",faking:"mask",concrete:"shield",gcg:"mask",w2s:"pairs",control:"shield",sleeper:"mask",emergent:"noise",cotmon:"eye",iasr:"shield",implicit:"eye",rmcot:"eye",rhprobe:"star",pix2struct:"screen",mind2web:"screen",webarena:"screen",screenai:"screen",osworld:"screen",omniparser:"screen",uitars:"screen",genif:"screen",genui:"screen",qwenui:"screen",gemma4:"experts",modelcards:"check",helm:"grid",llmjudge:"pairs",arena:"pairs",swebench:"steps",extremerisk:"shield",gptsaregpts:"bars",genaiwork:"power",clio:"noise",metr:"power",gdpval:"bars",interactive:"tree",wc2026:"contour",handsoff:"steps",toxicity:"mask",truthfulqa:"check",harms:"grid",redteam:"shield",influence:"net",watermark:"wave",detectgpt:"contour",injection:"loop",llamaguard:"shield",persuasion:"align",hallucinate:"eye",trustmod:"check",slurs:"mask",deepfake:"eye",fraudgaps:"check"};
 
 function motif(kind,r,ink,W,H){
   const o=[],P=(d,w=2,a=.9)=>o.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-opacity="${a}" stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -30,6 +30,7 @@ function motif(kind,r,ink,W,H){
     P(`M${cx-s*.35} ${cy}l${s*.25} ${s*.25}l${s*.45} ${-s*.5}`,5,1);break}
   case "eye":{const cx=W/2,cy=T+(B-T)*.36,a=W*.36,b=a*.48;P(`M${cx-a} ${cy}Q${cx} ${cy-2*b} ${cx+a} ${cy}Q${cx} ${cy+2*b} ${cx-a} ${cy}z`,3,1);C(cx,cy,b*.62,.35);C(cx,cy,b*.3,1);
     let y=cy+b*1.6+18;for(let l=0;l<5;l++){Rr(40,y,(W-80)*(.5+.5*r()),9,.28+(l===2?.6:0),4);y+=22}break}
+  case "check":{let y=T+28;for(let l=0;l<5;l++){const on=l!==3;Rr(40,y,28,28,.22,7);if(on)P(`M46 ${y+14}l6 7l11 -14`,4,1);Rr(84,y+7,(W-134)*(.55+.45*r()),14,on?.5:.25,5);y+=40}break}
   case "mask":{const words=7;let y=T+30;for(let l=0;l<5;l++){let x=34;for(let w=0;w<words&&x<W-50;w++){const ww=20+r()*34,m=r()<.22;Rr(x,y,ww,16,m?1:.3,4);x+=ww+8}y+=38}break}
   case "power":{for(let k=0;k<5;k++){const a=.25+k*.12;let d="";for(let i=0;i<=40;i++){const t=i/40,x=34+t*(W-68),L=Math.pow((t+.03)/.03,-a),y=T+20+(B-T-40)*(1-L)*(.55+k*.1);d+=(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)}P(d,2.6,.35+.15*k)}break}
   case "bars":{const n=9;for(let i=0;i<n;i++){const h=(B-T-30)*Math.exp(-i*.42)*(i?1:.98);Rr(34+i*(W-68)/n+3,B-h,(W-68)/n-6,h,i?.45:1,4)}break}
@@ -51,7 +52,7 @@ function motif(kind,r,ink,W,H){
 function cover(p,opt={}){
   const W=300,H=400,t=trackOf(p),bg=TC[t],ink=TI[t],r=seeded(hashStr(p.id));
   const kind=MOTIF_OF[p.id]||["net","attn","bars","embed","power","steps","noise"][hashStr(p.id)%7];
-  const name=shortOf(p),fs=Math.min(50,Math.floor(248/(name.length*.46)));
+  const name=shortOf(p),fs=Math.min(50,Math.floor(248/(name.length*.53)));
   return `<svg viewBox="0 0 ${W} ${H}" class="cov" role="img" aria-label="${esc(p.t)}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${bg}"/>${motif(kind,r,ink,W,H)}
 ${opt.mini?"":`<text x="24" y="28" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="600" fill="${ink}" fill-opacity=".85">${esc(p.y||"")}</text><text x="22" y="${H-34}" font-family="Instrument Serif,Georgia,serif" font-size="${fs}" fill="${ink}">${esc(name)}</text>`}</svg>`;
 }
