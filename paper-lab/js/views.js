@@ -77,6 +77,7 @@ function viewPath(){
 <section class="sec" style="padding-top:16px"><h2>The timeline</h2><p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>
 <div class="mapwrap"><div class="scroll">${mapSvg()}</div>
 <div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2026 →</span></div></div></section>
+${casesStrip()}
 ${rolesHtml()}
 <section class="sec grid">
 <div><h2 style="margin-bottom:14px">${reading.length?"Continue reading":"Start here"}</h2><ul class="list">${sug.map(withWhy).join("")}</ul>
@@ -205,6 +206,7 @@ function after(){
   }
   if(cur.view==="path"){wireLatest();document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{drafts.role=b.dataset.role;const y=scrollY;render();scrollTo(0,y)});const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
   if(cur.view==="notes"){const q=$("#noteq");q.oninput=()=>{drafts.noteq=q.value;const pos=q.selectionStart;render();const n=$("#noteq");n.focus();n.setSelectionRange(pos,pos)}}
+  if(cur.view==="cases"||cur.view==="case"){wireCases();return}
   if(cur.view!=="paper")return;
   const p=getP(cur.id);
   app.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>{if(save(p.id,{status:b.dataset.status},0)){app.querySelectorAll("[data-status]").forEach(x=>x.setAttribute("aria-pressed",x===b));toast("Marked "+statusLabel[b.dataset.status].toLowerCase())}});

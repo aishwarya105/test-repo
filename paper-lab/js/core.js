@@ -99,7 +99,8 @@ let cur={view:"path"},cleanup=null;
 function parse(){
   const h=decodeURIComponent(location.hash.slice(1));
   if(!h||h==="path")return{view:"path"};
-  if(h==="library"||h==="notes")return{view:h};
+  if(h==="library"||h==="notes"||h==="cases")return{view:h};
+  const cm=h.match(/^case\/([a-z0-9]+)$/i);if(cm)return{view:"case",id:cm[1]};
   const m=h.match(/^([a-z0-9]+)(?:-([a-z]+))?$/i);
   if(m&&getP(m[1]))return{view:"paper",id:m[1],tab:m[2]||"overview"};
   return{view:"path"};
@@ -107,18 +108,20 @@ function parse(){
 function render(){
   if(cleanup){cleanup();cleanup=null}
   cur=parse();
-  document.querySelectorAll(".top nav a").forEach(a=>{a.toggleAttribute("aria-current",a.getAttribute("href")==="#"+cur.view)});
+  document.querySelectorAll(".top nav a").forEach(a=>{a.toggleAttribute("aria-current",a.getAttribute("href")==="#"+(cur.view==="case"?"cases":cur.view))});
   const app=$("#app");
   if(cur.view==="path")app.innerHTML=viewPath();
   else if(cur.view==="library")app.innerHTML=viewLibrary();
   else if(cur.view==="notes")app.innerHTML=viewNotes();
+  else if(cur.view==="cases")app.innerHTML=viewCases();
+  else if(cur.view==="case")app.innerHTML=viewCase(cur.id);
   else app.innerHTML=viewPaper(cur.id,cur.tab);
   after();
 }
 function softRender(first){
   // keep an in-progress note or code editor untouched
   const a=document.activeElement;
-  if(!first&&a&&(a.id==="notes-ta"||a.id==="code-ta"||a.id==="askq"||a.id==="passage"||a.id==="addq"||a.id==="libq"))return;
+  if(!first&&a&&(a.id==="notes-ta"||a.id==="code-ta"||a.id==="askq"||a.id==="passage"||a.id==="addq"||a.id==="libq"||a.id==="caseq"))return;
   if(!first&&cur.view==="paper"&&cur.tab==="code")return;
   if(!first&&cur.view==="paper"&&(cur.tab==="simulate"||cur.tab==="read"))return;
   const y=scrollY;render();scrollTo(0,y);
