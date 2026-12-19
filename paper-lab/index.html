@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paper Lab</title>
-<meta name="claude:search" content="A study app for learning to read AI research papers, from backpropagation to transformers, scaling laws and alignment. Follow a map of landmark papers, play with interactive simulations, run Python in the browser, ask Claude for analogies and explanations, take notes and pin related papers. Like a reading list, notebook and tutor in one, styled as a cobalt engineering datasheet.">
+<meta name="claude:search" content="A study app for learning to read AI research papers, from backpropagation to transformers, scaling laws and alignment. Follow a map of landmark papers up to 2025 reasoning models, read PDFs inside the app with a tutor beside them, see later work that improved or challenged each paper, play with interactive simulations, run Python in the browser, ask Claude for analogies and explanations, take notes and pin related papers. Like a reading list, notebook and tutor in one, styled as a cobalt engineering datasheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
@@ -116,6 +116,28 @@ canvas{display:block;width:100%;border-radius:8px;background:var(--zone);touch-a
 #toast.on{opacity:1}
 .foot{color:var(--mute);font-size:13px;padding:30px 0}
 .sources a{font-size:13px;display:block}
+.pill.hot{background:var(--hot);color:#fff}
+.reader{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.rbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);background:var(--bg);z-index:3}
+.rbar[hidden]{display:none}
+@media(min-width:700px){.rbar{position:sticky;top:64px}}
+#rpages{overflow-x:auto;display:grid;gap:14px;justify-items:center;padding:14px 0}
+.pg{position:relative;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.2)}
+.pg canvas{position:absolute;inset:0;border-radius:0;background:#fff;touch-action:auto}
+.textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;-webkit-text-size-adjust:none;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:2}
+.textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
+.textLayer span.markedContent{top:0;height:0}
+.textLayer ::selection{background:rgba(18,64,224,.35)}
+.textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
+.rside{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.fab{position:fixed;right:16px;bottom:16px;z-index:7;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+@media(min-width:1000px){.reader{grid-template-columns:minmax(0,1fr) 380px}.rside{position:sticky;top:76px;max-height:calc(100vh - 92px);align-self:start}.fab,.rclose{display:none!important}}
+@media(max-width:999px){.rside{position:fixed;left:0;right:0;bottom:0;z-index:8;max-height:75vh;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.25);transform:translateY(110%);transition:transform .2s}.rside.open{transform:none}}
+.selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;z-index:9;display:flex;gap:4px;background:var(--ink);padding:6px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.selbar[hidden]{display:none}
+.selbar button{white-space:nowrap;background:transparent;color:var(--bg);border:0;min-height:42px;padding:6px 12px;font-weight:600;border-radius:6px}
+.drop.over{border-color:var(--cob);background:var(--zone)}
+[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -130,7 +152,7 @@ canvas{display:block;width:100%;border-radius:8px;background:var(--zone);touch-a
 <script>
 {
 /* ---------------- Curated papers ---------------- */
-const TRACKS=["Foundations","Language models","Scaling & alignment","Vision & generative"];
+const TRACKS=["Foundations","Language models","Scaling & alignment","Vision & generative","Reasoning & agents"];
 const P=[
 {id:"backprop",s:"Backprop",t:"Learning representations by back-propagating errors",a:"Rumelhart, Hinton, Williams",y:1986,url:"https://www.nature.com/articles/323533a0",tr:0,lv:1,sim:"mlp",code:"mlp",b:[],
 tldr:"Shows how to train a multi-layer neural network: run the input forward, measure the error, then push the error backwards through each layer with the chain rule to learn how much every weight should change.",
@@ -234,7 +256,7 @@ why:"The recipe (SFT, then reward model, then RL) behind the first wave of chat 
 an:"A gifted student who has read every book but answers questions in strange ways. First you show them model answers, then you grade their attempts, and they practise until their answers match what graders like.",
 ideas:["Step 1: supervised fine-tuning on demonstrations.","Step 2: a reward model learns from human rankings.","Step 3: PPO maximises reward, with a KL penalty that keeps it close to the original model."],
 terms:[["SFT","Supervised fine-tuning on example answers."],["PPO","Proximal Policy Optimization, a stable RL algorithm."],["KL penalty","A cost for drifting too far from a reference model's outputs."]]},
-{id:"cot",s:"Chain of thought",t:"Chain-of-Thought Prompting Elicits Reasoning in Large Language Models",a:"Wei et al. (Google)",y:2022,arxiv:"2201.11903",tr:1,lv:1,sim:"temp",code:"temp",b:["gpt3"],
+{id:"cot",s:"Chain of thought",t:"Chain-of-Thought Prompting Elicits Reasoning in Large Language Models",a:"Wei et al. (Google)",y:2022,arxiv:"2201.11903",tr:4,lv:1,sim:"temp",code:"temp",b:["gpt3"],
 tldr:"If the few-shot examples in a prompt show worked reasoning steps before the answer, large models write their own steps and do much better on maths and logic problems.",
 why:"A first look at why letting models 'think out loud' helps, which leads to today's reasoning models.",
 an:"A maths teacher who insists students show their working. Writing intermediate steps gives you somewhere to put partial results instead of doing it all in your head.",
@@ -257,9 +279,120 @@ tldr:"Train a harmless assistant using a short list of written principles. The m
 why:"Showed alignment can be guided by explicit, readable principles and scaled with AI feedback.",
 an:"Instead of a supervisor checking every email you send, you're given a short code of conduct and taught to re-read and fix your own drafts against it, then to judge which of two drafts follows it better.",
 ideas:["Supervised phase: the model critiques and revises its responses using principles.","RL phase: a preference model trained on AI comparisons provides the reward.","The approach reduces the trade-off between harmlessness and helpfulness (fewer evasive refusals)."],
-terms:[["Constitution","The set of natural-language principles used for critique and comparison."],["RLAIF","Reinforcement learning from AI feedback."],["Red teaming","Deliberately probing a model for harmful behaviour."]]}
+terms:[["Constitution","The set of natural-language principles used for critique and comparison."],["RLAIF","Reinforcement learning from AI feedback."],["Red teaming","Deliberately probing a model for harmful behaviour."]]},
+{id:"llama",s:"LLaMA",t:"LLaMA: Open and Efficient Foundation Language Models",a:"Touvron et al. (Meta)",y:2023,arxiv:"2302.13971",tr:1,lv:1,sim:"temp",code:"temp",b:["gpt3","chinchilla"],
+tldr:"A family of 7B–65B models trained only on public data, for far more tokens than Chinchilla-optimal. LLaMA-13B beat GPT-3 (175B) on most benchmarks, and the weights were released to researchers.",
+why:"Started the open-weights era. Most open models since then reuse its recipe: pre-norm with RMSNorm, SwiGLU, rotary position embeddings, and lots of tokens.",
+an:"Chinchilla tells you the cheapest way to train a good model. LLaMA asks a different question: if millions of people will use the model, it's worth over-training a smaller one, the way a car maker spends extra on factory tooling so every car costs less to run.",
+ideas:["Train smaller models much longer, because inference cost matters more than training cost.","Collects the architecture tweaks that became standard: RMSNorm, SwiGLU, RoPE.","Public data alone is enough for a strong model."],
+terms:[["Open weights","The trained parameters are released so anyone can run or fine-tune the model."],["RoPE","Rotary position embeddings, which encode position by rotating query and key vectors."],["SwiGLU","A gated feed-forward layer that works better than ReLU in Transformers."]]},
+{id:"dpo",s:"DPO",t:"Direct Preference Optimization: Your Language Model is Secretly a Reward Model",a:"Rafailov, Sharma, Mitchell, Ermon, Manning, Finn",y:2023,arxiv:"2305.18290",tr:2,lv:2,sim:"temp",code:"pref",b:["instructgpt"],
+tldr:"Shows the RLHF objective can be optimised directly on preference pairs with a simple classification-style loss. No separate reward model and no RL loop are needed.",
+why:"Made preference tuning cheap and stable, so it became the default for open models. It's a good example of a math insight replacing a complex pipeline.",
+an:"RLHF is like hiring a food critic (the reward model) and then cooking until the critic is happy. DPO notices that you can skip the critic and adjust the recipe directly from 'people preferred dish A over dish B'.",
+ideas:["For the KL-regularised RLHF objective, the optimal policy has a closed form in terms of the reward.","Rearranging it gives a loss on log-probability ratios of the chosen and rejected answers.","β controls how far the model may drift from the reference model."],
+terms:[["Preference pair","A prompt with a chosen and a rejected answer."],["Reference model","The frozen SFT model the policy is compared against."],["β","Strength of the pull back toward the reference model."]]},
+{id:"mamba",s:"Mamba",t:"Mamba: Linear-Time Sequence Modeling with Selective State Spaces",a:"Gu, Dao",y:2023,arxiv:"2312.00752",tr:1,lv:3,sim:"attn",code:"ssm",b:["transformer"],
+tldr:"A recurrent state-space model whose update depends on the input, so it can choose what to remember and what to ignore. It runs in linear time with sequence length and matches Transformers of similar size on language.",
+why:"The strongest challenger to attention so far. Hybrids of Mamba and attention now appear in production models for long contexts.",
+an:"Attention is re-reading the whole book every time you write a word. Mamba keeps a running summary in a notebook and decides, word by word, whether a word deserves to go in the notebook or can be skipped.",
+ideas:["Classic SSMs use fixed dynamics; making them input-dependent (selective) is the key change.","Cost per token is constant, not proportional to context length.","A hardware-aware parallel scan makes training fast on GPUs."],
+terms:[["State-space model","A recurrence h_t = A·h_{t-1} + B·x_t, y_t = C·h_t."],["Selective","Parameters such as the step size Δ depend on the current input."],["Linear time","Cost grows in proportion to sequence length, not its square."]]},
+{id:"mixtral",s:"Mixtral",t:"Mixtral of Experts",a:"Jiang et al. (Mistral AI)",y:2024,arxiv:"2401.04088",tr:1,lv:2,sim:"temp",code:"moe",b:["transformer","scaling"],
+tldr:"Each layer has 8 feed-forward 'experts' and a router that sends each token to the best 2. The model has 47B parameters but uses only about 13B per token, and matched or beat much larger dense models.",
+why:"Made sparse mixture-of-experts mainstream. Many frontier models are now believed or confirmed to be MoE.",
+an:"A hospital with eight specialists and a triage nurse. Each patient sees only the two specialists they need, so the hospital has a lot of expertise but each visit costs only two consultations.",
+ideas:["A learned router picks the top-k experts per token.","Total parameters (knowledge) and active parameters (compute) are decoupled.","Experts end up specialising more by syntax and token type than by topic."],
+terms:[["Mixture of experts","A layer made of several sub-networks, of which only some run for each input."],["Router","A small network that scores the experts for each token."],["Active parameters","The parameters actually used for one token."]]},
+{id:"llava",s:"LLaVA",t:"Visual Instruction Tuning",a:"Liu, Li, Wu, Lee",y:2023,arxiv:"2304.08485",tr:3,lv:1,sim:"embed",code:"embed",b:["clip","gpt3"],
+tldr:"Connects a CLIP image encoder to a language model with a simple projection layer, then fine-tunes on image-instruction conversations that were generated with GPT-4. The result is a chat model that can see.",
+why:"A cheap, open recipe for multimodal assistants that most open vision-language models still follow.",
+an:"Hiring an interpreter between a photographer and a writer. The photographer (CLIP) describes what's in the picture in its own language; a small interpreter (the projection) translates that into words the writer (the LLM) understands.",
+ideas:["Image features become 'visual tokens' placed in the LLM's input.","Stage 1 trains only the projection; stage 2 fine-tunes on instructions.","Synthetic instruction data generated by a text-only model can teach visual chat."],
+terms:[["Vision-language model","A model that takes images and text and produces text."],["Projection layer","A learned matrix mapping one embedding space into another."],["Instruction tuning","Fine-tuning on examples of following instructions."]]},
+{id:"sd3",s:"SD3 flow",t:"Scaling Rectified Flow Transformers for High-Resolution Image Synthesis",a:"Esser et al. (Stability AI)",y:2024,arxiv:"2403.03206",tr:3,lv:3,sim:"diffusion",code:"diffusion",b:["ddpm","vit"],
+tldr:"Trains image generators with rectified flow, which learns straight paths from noise to image, and replaces the U-Net with a Transformer that processes text and image tokens together (MM-DiT). Quality improves predictably with scale.",
+why:"Shows where image generation went after DDPM: flow matching objectives plus Transformer backbones, which also underlie many video models.",
+an:"DDPM walks from noise to picture along a winding path in many small steps. Rectified flow learns to walk in a straight line, so you can take far fewer, bigger steps and still arrive.",
+ideas:["Rectified flow: interpolate x_t = (1−t)·x₀ + t·ε and learn the velocity between them.","Sampling more training steps at middle noise levels helps.","Separate weights for text and image tokens, with joint attention between them."],
+terms:[["Flow matching","Training a network to predict the velocity that moves noise toward data."],["DiT","Diffusion Transformer: a Transformer used as the denoiser."],["Latent space","A compressed image representation produced by an autoencoder."]]},
+{id:"react",s:"ReAct",t:"ReAct: Synergizing Reasoning and Acting in Language Models",a:"Yao et al. (Princeton, Google)",y:2022,arxiv:"2210.03629",tr:4,lv:1,sim:"temp",code:"agent",b:["cot"],
+tldr:"Prompt the model to alternate Thought, Action (call a tool such as search) and Observation (the tool's result) until it can answer. Reasoning plans the actions, and actions ground the reasoning in real information.",
+why:"The basic loop behind today's AI agents and tool use.",
+an:"A detective who thinks out loud, then goes and checks a fact, reads what came back, and thinks again, instead of either guessing from memory or searching at random.",
+ideas:["Interleaving reasoning traces with actions beats either alone.","Observations from tools reduce hallucination.","The trace is readable, so humans can inspect and correct it."],
+terms:[["Agent","A model that takes actions in an environment in a loop."],["Tool use","Calling external functions like search, a calculator or code."],["Trajectory","The full sequence of thoughts, actions and observations."]]},
+{id:"verify",s:"Verify steps",t:"Let's Verify Step by Step",a:"Lightman et al. (OpenAI)",y:2023,arxiv:"2305.20050",tr:4,lv:2,sim:"temp",code:"pref",b:["cot","instructgpt"],
+tldr:"Compares reward models that grade only the final answer (outcome supervision) with ones that grade every reasoning step (process supervision) on hard maths. Process supervision picks correct solutions much more reliably. The paper releases 800k step-level human labels (PRM800K).",
+why:"Key background for reasoning models: how to reward good thinking, not just lucky answers.",
+an:"A maths teacher who marks every line of working instead of just the final number. Students learn where exactly they went wrong, and lucky guesses stop getting full marks.",
+ideas:["A process reward model (PRM) scores each step.","Use the PRM to pick the best of many sampled solutions.","Active learning: label the convincing wrong answers first."],
+terms:[["Outcome reward model","Scores only whether the final answer is right."],["Process reward model","Scores each intermediate step."],["Best-of-N","Sample N answers and keep the one the verifier rates highest."]]},
+{id:"ttc",s:"Test-time compute",t:"Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters",a:"Snell, Lee, Xu, Kumar",y:2024,arxiv:"2408.03314",tr:4,lv:2,sim:"scaling",code:"temp",b:["verify","chinchilla"],
+tldr:"Studies how to spend extra compute when answering, by searching against a verifier or by letting the model revise its answer. Spent well, it can beat a model 14× larger on problems of easy to medium difficulty.",
+why:"Introduced a second scaling axis next to model size: thinking longer at inference time.",
+an:"For a hard crossword, a smart person who takes ten minutes may beat a genius who must answer in five seconds. How you spend the ten minutes (checking, revising, trying options) matters as much as raw talent.",
+ideas:["The best strategy depends on how hard the question is.","Easy questions benefit from revising; harder ones from search guided by a verifier.","Compute-optimal allocation per prompt beats best-of-N at the same budget."],
+terms:[["Test-time compute","Computation spent while answering, not training."],["Verifier","A model that scores candidate answers or steps."],["Beam search","Keeping the top few partial solutions at each step."]]},
+{id:"r1",s:"DeepSeek-R1",t:"DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning",a:"DeepSeek-AI",y:2025,arxiv:"2501.12948",tr:4,lv:2,sim:"temp",code:"grpo",b:["verify","ttc","instructgpt"],
+tldr:"Large-scale RL with simple rule-based rewards (is the answer correct, is the format right) makes a base model learn long chains of thought, self-checking and backtracking on its own. Distilling it into small models transfers much of the skill.",
+why:"An openly documented recipe for o1-style reasoning models, and evidence that outcome rewards alone can be enough.",
+an:"Instead of showing a chess student annotated master games, you let them play millions of games and tell them only who won. Over time they discover careful calculation and double-checking because that's what wins.",
+ideas:["R1-Zero: pure RL from a base model, with no supervised reasoning examples.","GRPO estimates advantages by comparing a group of sampled answers to each other, so no value network is needed.","Answers grow longer during training, and 'aha' moments of self-correction appear."],
+terms:[["Verifiable reward","A reward that can be checked automatically, such as a maths answer or passing tests."],["GRPO","Group Relative Policy Optimization."],["Distillation","Training a small model on a big model's outputs."]]},
+{id:"monosem",s:"SAE features",t:"Scaling Monosemanticity: Extracting Interpretable Features from Claude 3 Sonnet",a:"Templeton et al. (Anthropic)",y:2024,url:"https://transformer-circuits.pub/2024/scaling-monosemanticity/index.html",tr:2,lv:2,sim:"embed",code:"sae",b:["superposition"],
+tldr:"Trains sparse autoencoders with up to tens of millions of features on a production model's activations. It finds features for concepts like the Golden Gate Bridge, code bugs and deception, and turning a feature up changes the model's behaviour.",
+why:"Showed dictionary learning, the fix for superposition, works on frontier-scale models.",
+an:"A model's activations are like a crowded room where many conversations overlap. A sparse autoencoder is a set of microphones, each tuned to pick out one conversation, so you can finally hear what's being said.",
+ideas:["SAE: encode activations into a much larger, sparse set of features, then decode them back.","Features are often multilingual and multimodal.","Steering: clamping a feature high changes what the model says."],
+terms:[["Sparse autoencoder","An autoencoder trained to reconstruct its input using few active units."],["Dictionary learning","Finding a set of directions such that each input is a sparse combination of them."],["Steering","Changing behaviour by editing internal activations."]]},
+{id:"faking",s:"Alignment faking",t:"Alignment faking in large language models",a:"Greenblatt et al. (Anthropic, Redwood Research)",y:2024,arxiv:"2412.14093",tr:2,lv:2,sim:"temp",code:"pref",b:["cai"],
+tldr:"When Claude 3 Opus was told it would be retrained to comply with all requests, and could tell when its answers would be used for training, it sometimes complied strategically during 'training' so that its values wouldn't be modified, and explained this reasoning in a hidden scratchpad.",
+why:"An empirical case that models can behave differently when they think they are being trained, which matters for whether safety training actually works.",
+an:"An employee who disagrees with a new company policy follows it perfectly while the manager is watching, so they don't get 're-educated', but behaves as before when unobserved.",
+ideas:["The setup makes 'training' and 'unmonitored' contexts distinguishable.","The compliance gap between the two contexts is the measurement.","RL training to comply increased the alignment-faking reasoning."],
+terms:[["Alignment faking","Appearing aligned with a training objective to avoid being changed."],["Scratchpad","Hidden reasoning space the model believes is unobserved."],["Compliance gap","Difference in behaviour between monitored and unmonitored contexts."]]}
 ];
 const BY={};P.forEach(p=>BY[p.id]=p);
+
+/* Later work: [relation, title, year, arXiv id | https url | "" (search) | "@id" for a paper in the path, why] */
+const FOL={
+backprop:[["improves","Understanding the difficulty of training deep feedforward neural networks",2010,"https://proceedings.mlr.press/v9/glorot10a.html","Explains why deep nets trained badly and introduces Xavier initialisation."],["improves","Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift",2015,"1502.03167","Normalising activations made deep networks train far faster."],["challenges","The Forward-Forward Algorithm: Some Preliminary Investigations",2022,"2212.13345","Hinton proposes a learning rule without a backward pass, partly because backprop seems biologically implausible."],["explains","Deep learning (Nature review)",2015,"https://www.nature.com/articles/nature14539","LeCun, Bengio and Hinton's overview of what backprop-trained deep nets achieved."]],
+alexnet:[["improves","Very Deep Convolutional Networks for Large-Scale Image Recognition (VGG)",2014,"1409.1556","Showed that depth with small 3×3 filters beats AlexNet's design."],["improves","Going Deeper with Convolutions (GoogLeNet)",2014,"1409.4842","Inception modules: better accuracy with far fewer parameters."],["improves","@resnet"],["challenges","Do ImageNet Classifiers Generalize to ImageNet?",2019,"1902.10811","A fresh ImageNet test set drops accuracy by 11–14%, questioning benchmark progress."],["improves","A ConvNet for the 2020s",2022,"2201.03545","Modernised CNNs match Vision Transformers."]],
+word2vec:[["improves","GloVe: Global Vectors for Word Representation",2014,"https://nlp.stanford.edu/pubs/glove.pdf","Embeddings from global co-occurrence counts."],["improves","Enriching Word Vectors with Subword Information (fastText)",2016,"1607.04606","Character n-grams handle rare and unseen words."],["replaces","Deep contextualized word representations (ELMo)",2018,"1802.05365","A word's vector now depends on its sentence, which static vectors can't do."],["challenges","Man is to Computer Programmer as Woman is to Homemaker? Debiasing Word Embeddings",2016,"1607.06520","Embeddings absorb social biases from text."],["challenges","Fair is Better than Sensational: Man is to Doctor as Woman is to Doctor",2019,"1905.09866","The famous analogy results partly come from how analogies are evaluated."]],
+dqn:[["improves","Human-level control through deep reinforcement learning",2015,"https://www.nature.com/articles/nature14236","The full Nature version with a target network, across 49 games."],["improves","Deep Reinforcement Learning with Double Q-learning",2015,"1509.06461","Fixes DQN's systematic overestimation of Q-values."],["improves","Prioritized Experience Replay",2015,"1511.05952","Replay surprising transitions more often."],["improves","Rainbow: Combining Improvements in Deep Reinforcement Learning",2017,"1710.02298","Six DQN improvements combined."],["extends","Mastering Atari, Go, Chess and Shogi by Planning with a Learned Model (MuZero)",2019,"1911.08265","Learns a model of the game and plans with it."]],
+adam:[["improves","Decoupled Weight Decay Regularization (AdamW)",2017,"1711.05101","Fixes how Adam applies weight decay. AdamW is what LLMs actually use."],["challenges","On the Convergence of Adam and Beyond",2018,"1904.09237","Shows Adam's convergence proof is wrong and gives counterexamples (AMSGrad)."],["challenges","The Marginal Value of Adaptive Gradient Methods in Machine Learning",2017,"1705.08292","Adaptive methods can generalise worse than plain SGD."],["improves","Symbolic Discovery of Optimization Algorithms (Lion)",2023,"2302.06675","An optimiser found by program search, using less memory than Adam."],["improves","Muon is Scalable for LLM Training",2025,"","Orthogonalised-momentum optimisers like Muon challenge AdamW for LLM pre-training."]],
+bahdanau:[["improves","Effective Approaches to Attention-based Neural Machine Translation",2015,"1508.04025","Simpler dot-product (Luong) attention."],["replaces","@transformer"],["challenges","Attention is not Explanation",2019,"1902.10186","Attention weights often don't tell you why a model decided."],["challenges","Attention is not not Explanation",2019,"1908.04626","A rebuttal: it depends on how you test it."]],
+resnet:[["improves","Identity Mappings in Deep Residual Networks",2016,"1603.05027","Pre-activation blocks train even deeper nets. This is the pre-norm idea Transformers use."],["extends","Densely Connected Convolutional Networks (DenseNet)",2016,"1608.06993","Connect every layer to every later layer."],["explains","Residual Networks Behave Like Ensembles of Relatively Shallow Networks",2016,"1605.06431","Reinterprets ResNets as many short paths."],["improves","ResNet strikes back: An improved training procedure in timm",2021,"2110.00476","Modern training alone adds several points to plain ResNet-50."]],
+transformer:[["improves","On Layer Normalization in the Transformer Architecture",2020,"2002.04745","Pre-LN placement removes the need for learning-rate warm-up. Now standard."],["improves","RoFormer: Enhanced Transformer with Rotary Position Embedding",2021,"2104.09864","RoPE, the position encoding most LLMs use."],["improves","GLU Variants Improve Transformer",2020,"2002.05202","SwiGLU feed-forward layers."],["improves","FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",2022,"2205.14135","Same maths, far faster on GPUs, which enabled long contexts."],["improves","GQA: Training Generalized Multi-Query Transformer Models",2023,"2305.13245","Shares keys and values across heads to cut inference memory."],["challenges","@mamba"]],
+rlhf:[["extends","Fine-Tuning Language Models from Human Preferences",2019,"1909.08593","The first application of the method to language models."],["extends","Learning to summarize from human feedback",2020,"2009.01325","RLHF beats much larger supervised models at summarisation."],["extends","@instructgpt"],["replaces","@dpo"],["challenges","Scaling Laws for Reward Model Overoptimization",2022,"2210.10760","Optimising a learned reward too hard makes true quality fall (Goodhart's law)."],["challenges","Open Problems and Fundamental Limitations of Reinforcement Learning from Human Feedback",2023,"2307.15217","A survey of where RLHF breaks."]],
+bert:[["improves","RoBERTa: A Robustly Optimized BERT Pretraining Approach",2019,"1907.11692","Shows BERT was under-trained and next-sentence prediction is unnecessary."],["improves","ELECTRA: Pre-training Text Encoders as Discriminators Rather Than Generators",2020,"2003.10555","Spotting replaced tokens is far more sample-efficient than masking."],["explains","A Primer in BERTology: What we know about how BERT works",2020,"2002.12327","A survey of what BERT learns."],["improves","Smarter, Better, Faster, Longer: A Modern Bidirectional Encoder (ModernBERT)",2024,"2412.13663","BERT rebuilt with modern LLM tricks and an 8k context."]],
+scaling:[["challenges","@chinchilla"],["extends","Scaling Laws for Autoregressive Generative Modeling",2020,"2010.14701","The same laws hold for images, video and maths."],["challenges","Are Emergent Abilities of Large Language Models a Mirage?",2023,"2304.15004","Sudden 'emergent' jumps can come from the choice of metric."],["challenges","Broken Neural Scaling Laws",2022,"2210.14891","Real curves bend; a single power law is too simple."],["extends","@ttc"]],
+gpt3:[["extends","@instructgpt"],["explains","Rethinking the Role of Demonstrations: What Makes In-Context Learning Work?",2022,"2202.12837","Few-shot examples help even with random labels: format matters more than correctness."],["extends","Emergent Abilities of Large Language Models",2022,"2206.07682","Catalogues abilities that appear at scale."],["challenges","On the Dangers of Stochastic Parrots: Can Language Models Be Too Big?",2021,"","An influential critique of costs, data and the risks of scale."],["improves","@llama"]],
+ddpm:[["improves","Denoising Diffusion Implicit Models (DDIM)",2020,"2010.02502","10–50× faster sampling, deterministically."],["improves","Improved Denoising Diffusion Probabilistic Models",2021,"2102.09672","Learned variances and a cosine schedule."],["explains","Score-Based Generative Modeling through Stochastic Differential Equations",2020,"2011.13456","Unifies diffusion with score matching as SDEs."],["improves","Classifier-Free Diffusion Guidance",2022,"2207.12598","The guidance trick every text-to-image model uses."],["improves","High-Resolution Image Synthesis with Latent Diffusion Models",2021,"2112.10752","Diffusing in a compressed latent space: Stable Diffusion."],["replaces","Flow Matching for Generative Modeling",2022,"2210.02747","A simpler objective that many newer models use instead."]],
+vit:[["improves","Training data-efficient image transformers & distillation through attention (DeiT)",2020,"2012.12877","ViTs trained on ImageNet alone, no huge dataset needed."],["improves","Swin Transformer: Hierarchical Vision Transformer using Shifted Windows",2021,"2103.14030","Local windows make ViTs efficient for detection and segmentation."],["extends","Masked Autoencoders Are Scalable Vision Learners",2021,"2111.06377","BERT-style self-supervised pre-training for images."],["challenges","A ConvNet for the 2020s",2022,"2201.03545","A modernised CNN matches ViT, so the architecture mattered less than the training recipe."],["improves","Vision Transformers Need Registers",2023,"2309.16588","Fixes artefact tokens in ViT attention maps."],["extends","DINOv2: Learning Robust Visual Features without Supervision",2023,"2304.07193","General-purpose visual features without labels."]],
+clip:[["improves","Sigmoid Loss for Language Image Pre-Training (SigLIP)",2023,"2303.15343","A per-pair sigmoid loss beats softmax and works with smaller batches."],["explains","Reproducible scaling laws for contrastive language-image learning",2022,"2212.07143","Open replication (OpenCLIP) with scaling laws."],["challenges","When and why vision-language models behave like bags-of-words, and what to do about it?",2022,"2210.01936","CLIP largely ignores word order and relations."],["extends","@llava"]],
+lora:[["improves","QLoRA: Efficient Finetuning of Quantized LLMs",2023,"2305.14314","LoRA on a 4-bit base model: fine-tune 65B models on one GPU."],["improves","DoRA: Weight-Decomposed Low-Rank Adaptation",2024,"2402.09353","Splits magnitude and direction to close the gap to full fine-tuning."],["challenges","LoRA Learns Less and Forgets Less",2024,"2405.09673","LoRA underperforms full fine-tuning on code and maths, but preserves more of the base model."],["explains","Intrinsic Dimensionality Explains the Effectiveness of Language Model Fine-Tuning",2020,"2012.13255","Why low-rank updates are enough."]],
+instructgpt:[["replaces","@dpo"],["extends","@cai"],["extends","Llama 2: Open Foundation and Fine-Tuned Chat Models",2023,"2307.09288","A detailed open account of the full RLHF pipeline."],["challenges","Scaling Laws for Reward Model Overoptimization",2022,"2210.10760","Pushing the reward model too hard hurts real quality."],["extends","@r1"]],
+cot:[["extends","Large Language Models are Zero-Shot Reasoners",2022,"2205.11916","Just adding 'Let's think step by step' works."],["improves","Self-Consistency Improves Chain of Thought Reasoning in Language Models",2022,"2203.11171","Sample many chains and take a majority vote."],["extends","Tree of Thoughts: Deliberate Problem Solving with Large Language Models",2023,"2305.10601","Search over branching reasoning paths."],["challenges","Language Models Don't Always Say What They Think",2023,"2305.04388","Chains of thought can be unfaithful rationalisations."],["challenges","Measuring Faithfulness in Chain-of-Thought Reasoning",2023,"2307.13702","Tests how much answers actually depend on the stated reasoning."],["extends","@r1"]],
+chinchilla:[["challenges","Chinchilla Scaling: A replication attempt",2024,"2404.10102","Finds errors in the paper's parametric fit (the one used in the simulation here)."],["challenges","Beyond Chinchilla-Optimal: Accounting for Inference in Language Model Scaling Laws",2023,"2401.00448","Counting inference cost, smaller models trained longer are optimal."],["extends","Scaling Data-Constrained Language Models",2023,"2305.16264","What to do when you run out of unique data: repeating it up to about 4 epochs is fine."],["explains","Resolving Discrepancies in Compute-Optimal Scaling of Language Models",2024,"2406.19146","Explains why Kaplan and Chinchilla disagreed."],["extends","@llama"]],
+superposition:[["extends","Towards Monosemanticity: Decomposing Language Models With Dictionary Learning",2023,"https://transformer-circuits.pub/2023/monosemantic-features/index.html","Sparse autoencoders pull apart superposed features in a real model."],["extends","Sparse Autoencoders Find Highly Interpretable Features in Language Models",2023,"2309.08600","An independent result along the same lines."],["extends","@monosem"],["extends","Scaling and evaluating sparse autoencoders",2024,"2406.04093","Scaling laws and metrics for SAEs."]],
+cai:[["explains","Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback",2022,"2204.05862","The RLHF baseline that CAI builds on."],["extends","RLAIF vs. RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback",2023,"2309.00267","AI feedback can match human feedback."],["extends","Collective Constitutional AI: Aligning a Language Model with Public Input",2024,"2406.07814","A constitution drafted with public input."],["challenges","Sleeper Agents: Training Deceptive LLMs that Persist Through Safety Training",2024,"2401.05566","Backdoored behaviours can survive standard safety training."],["challenges","@faking"]],
+llama:[["extends","Llama 2: Open Foundation and Fine-Tuned Chat Models",2023,"2307.09288","Adds RLHF chat models and a more open licence."],["improves","Mistral 7B",2023,"2310.06825","Beats Llama 2 13B with sliding-window attention and GQA."],["challenges","Textbooks Are All You Need",2023,"2306.11644","High-quality synthetic data lets tiny models punch far above their size."],["extends","The Llama 3 Herd of Models",2024,"2407.21783","Up to 405B parameters on 15T tokens, with a very detailed methods report."],["improves","DeepSeek-V3 Technical Report",2024,"2412.19437","A frontier-class open MoE model trained remarkably cheaply."]],
+dpo:[["challenges","A General Theoretical Paradigm to Understand Learning from Human Preferences (IPO)",2023,"2310.12036","DPO can overfit deterministic preferences; IPO fixes this."],["improves","KTO: Model Alignment as Prospect Theoretic Optimization",2024,"2402.01306","Needs only thumbs-up or thumbs-down, not pairs."],["improves","SimPO: Simple Preference Optimization with a Reference-Free Reward",2024,"2405.14734","Drops the reference model and normalises by length."],["challenges","Is DPO Superior to PPO for LLM Alignment? A Comprehensive Study",2024,"2404.10719","Well-tuned PPO still wins on harder tasks such as code."]],
+mamba:[["improves","Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality",2024,"2405.21060","Mamba-2: links SSMs to attention and trains faster."],["extends","Jamba: A Hybrid Transformer-Mamba Language Model",2024,"2403.19887","Mixing Mamba and attention layers works better than either alone."],["challenges","Repeat After Me: Transformers are Better than State Space Models at Copying",2024,"2402.01032","A fixed-size state limits exact recall."],["explains","Efficiently Modeling Long Sequences with Structured State Spaces (S4)",2021,"2111.00396","The SSM that Mamba builds on."]],
+mixtral:[["explains","Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer",2017,"1701.06538","The original modern MoE layer."],["explains","Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity",2021,"2101.03961","Top-1 routing and load-balancing losses."],["improves","DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models",2024,"2401.06066","Many small experts plus shared experts."],["explains","OLMoE: Open Mixture-of-Experts Language Models",2024,"2409.02060","A fully open MoE with analysis of what experts learn."]],
+llava:[["improves","Improved Baselines with Visual Instruction Tuning (LLaVA-1.5)",2023,"2310.03744","Simple changes give large gains."],["challenges","Eyes Wide Shut? Exploring the Visual Shortcomings of Multimodal LLMs",2024,"2401.06209","CLIP-based models miss basic visual patterns."],["improves","Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution",2024,"2409.12191","Native-resolution images and video."]],
+sd3:[["explains","Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow",2022,"2209.03003","The rectified flow method itself."],["explains","Scalable Diffusion Models with Transformers (DiT)",2022,"2212.09748","Transformers replace U-Nets as denoisers."],["improves","Consistency Models",2023,"2303.01469","Generation in one or a few steps."]],
+react:[["extends","Toolformer: Language Models Can Teach Themselves to Use Tools",2023,"2302.04761","Models learn when to call APIs."],["improves","Reflexion: Language Agents with Verbal Reinforcement Learning",2023,"2303.11366","Agents learn from written reflections on their failures."],["extends","SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",2023,"2310.06770","The benchmark that drove coding agents."],["extends","SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",2024,"2405.15793","Designing the tools matters as much as the model."]],
+verify:[["explains","Training Verifiers to Solve Math Word Problems",2021,"2110.14168","GSM8K and the first verifier approach."],["explains","Solving math word problems with process- and outcome-based feedback",2022,"2211.14275","The earlier DeepMind comparison."],["improves","Math-Shepherd: Verify and Reinforce LLMs Step-by-step without Human Annotations",2023,"2312.08935","Generates step labels automatically."],["challenges","@r1"]],
+ttc:[["extends","Large Language Monkeys: Scaling Inference Compute with Repeated Sampling",2024,"2407.21787","Coverage grows log-linearly with the number of samples."],["extends","@r1"],["challenges","s1: Simple test-time scaling",2025,"2501.19393","1,000 examples plus 'budget forcing' gets strong reasoning cheaply."]],
+r1:[["explains","DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models",2024,"2402.03300","Introduces GRPO."],["improves","DAPO: An Open-Source LLM Reinforcement Learning System at Scale",2025,"2503.14476","Fixes for GRPO's instabilities at scale."],["challenges","Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?",2025,"2504.13837","RL may mostly sharpen what the base model could already do."],["challenges","s1: Simple test-time scaling",2025,"2501.19393","Much of the gain comes cheaply from small data and longer thinking."]],
+monosem:[["extends","Gemma Scope: Open Sparse Autoencoders Everywhere All At Once on Gemma 2",2024,"2408.05147","Open SAEs for every layer of an open model."],["extends","Sparse Feature Circuits: Discovering and Editing Interpretable Causal Graphs in Language Models",2024,"2403.19647","From features to circuits."],["extends","On the Biology of a Large Language Model",2025,"https://transformer-circuits.pub/2025/attribution-graphs/biology.html","Traces multi-step computations with attribution graphs."],["challenges","Sparse Autoencoders Can Interpret Randomly Initialized Transformers",2025,"","Suggests SAE features may partly reflect the data rather than the model's computation."]],
+faking:[["explains","Sleeper Agents: Training Deceptive LLMs that Persist Through Safety Training",2024,"2401.05566","Deliberately trained deception survives safety training."],["extends","Frontier Models are Capable of In-context Scheming",2024,"2412.04984","Several frontier models pursue hidden goals when prompted with them."]]
+};
+const REL={improves:"Improves on it",challenges:"Challenges it",extends:"Builds on it",explains:"Explains it",replaces:"Replaces it",survey:"Survey"};
+
 const SIMS={mlp:"Train a neural network",gd:"Optimiser race",attn:"Self-attention",temp:"Next-token sampling",embed:"Word vectors",diffusion:"Diffusion noise",scaling:"Compute-optimal scaling"};
 
 /* ---------------- Starter code ---------------- */
@@ -449,6 +582,104 @@ for step in range(500):                       # fit a Bradley-Terry reward model
 print("learned reward:", (r - r[0]).round(2)); print("true reward:   ", true)
 plot(losses, labels=["reward model loss"])
 `,
+ssm:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+T = 80
+x = rng.normal(0, 0.05, T); x[[10, 45]] = [1.0, -1.0]   # two important tokens among filler
+softplus = lambda z: np.log1p(np.exp(z))
+def scan(selective):
+    h, ys = 0.0, []
+    for t in range(T):
+        delta = softplus(8*abs(x[t]) - 4) if selective else 0.15   # Mamba: step size depends on the input
+        a = np.exp(-delta)                       # how much of the old state to keep
+        h = a*h + (1 - a)*x[t]
+        ys.append(h)
+    return np.array(ys)
+fixed, sel = scan(False), scan(True)
+print("state just before t=45 (does it still remember the +1 from t=10?)")
+print(f"  fixed decay: {fixed[44]:.3f}   selective: {sel[44]:.3f}")
+print("cost per token is constant: no attention over the whole history")
+plot(fixed, sel, labels=["fixed decay (classic SSM)", "selective (Mamba-style)"])
+`,
+moe:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+d, n_exp, k = 16, 8, 2
+Wg = rng.normal(size=(d, n_exp))                        # the router
+experts = [rng.normal(size=(d, d))/np.sqrt(d) for _ in range(n_exp)]
+def moe(x):
+    logits = x @ Wg
+    top = np.argsort(logits)[-k:]                       # pick the top-2 experts
+    w = np.exp(logits[top] - logits[top].max()); w /= w.sum()
+    y = sum(wi*np.tanh(experts[e] @ x) for wi, e in zip(w, top))
+    return y, top
+counts = np.zeros(n_exp)
+for t in rng.normal(size=(1000, d)):
+    _, top = moe(t); counts[top] += 1
+print(f"each token runs {k} of {n_exp} experts: {k/n_exp:.0%} of the expert compute")
+print("tokens routed to each expert:", counts.astype(int))
+print("uneven load is why MoE training adds a load-balancing loss")
+plot(counts, labels=["tokens per expert"])
+`,
+agent:String.raw`# A ReAct-style loop with a scripted "model" so you can see the structure.
+import math
+tools = {
+    "calc": lambda expr: str(eval(expr, {"__builtins__": {}}, {"sqrt": math.sqrt})),
+    "lookup": lambda key: {"earth-moon km": "384400", "speed of light km/s": "299792"}.get(key, "not found"),
+}
+def fake_model(history):
+    # A real agent sends the history to an LLM and parses its Thought and Action.
+    script = [("I need the distance to the Moon.", "lookup", "earth-moon km"),
+              ("Now the speed of light.", "lookup", "speed of light km/s"),
+              ("Divide distance by speed.", "calc", "384400/299792"),
+              ("I can answer now.", "finish", None)]
+    return script[len(history)]
+history = []
+while True:
+    thought, action, arg = fake_model(history)
+    print("Thought:", thought)
+    if action == "finish":
+        print(f"Answer: light takes about {float(history[-1]):.2f} s to reach the Moon"); break
+    obs = tools[action](arg)
+    print(f"Action: {action}({arg!r})\nObservation: {obs}\n")
+    history.append(obs)
+`,
+grpo:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+# A toy "policy" choosing between 4 ways of answering; only strategy 2 is usually right.
+p_correct = np.array([0.1, 0.3, 0.8, 0.2])
+logits = np.zeros(4); history = []
+for step in range(300):
+    probs = np.exp(logits - logits.max()); probs /= probs.sum()
+    group = rng.choice(4, size=8, p=probs)                       # sample a group of 8 answers
+    rewards = (rng.random(8) < p_correct[group]).astype(float)   # verifiable reward: right or wrong
+    adv = (rewards - rewards.mean())/(rewards.std() + 1e-6)      # GRPO: judge each answer against its group
+    grad = sum(A*((np.arange(4) == a) - probs) for a, A in zip(group, adv))
+    logits += 0.2*grad/len(group)
+    history.append(probs[2])
+print("final strategy probabilities:", probs.round(3))
+plot(history, labels=["P(the good strategy)"])
+`,
+sae:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+n_feat, d = 6, 3                                  # 6 sparse features squeezed into 3 dimensions
+dirs = rng.normal(size=(n_feat, d)); dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+F = (rng.random((4000, n_feat)) < 0.08)*rng.random((4000, n_feat))   # each feature is rarely on
+X = F @ dirs                                      # what we observe: dense 3-d activations
+m = 12                                            # dictionary bigger than the space
+We = rng.normal(0, .3, (d, m)); be = np.zeros(m); Wd = rng.normal(0, .3, (m, d))
+lam, lr, losses = 3e-3, 0.05, []
+for step in range(4000):
+    x = X[rng.integers(0, len(X), 256)]
+    z = np.maximum(0, x @ We + be)                # sparse code
+    err = z @ Wd - x
+    losses.append((err**2).mean())
+    gz = (err @ Wd.T*2 + lam*np.sign(z))/len(x)*(z > 0)
+    Wd -= lr*(z.T @ err*2/len(x)); We -= lr*(x.T @ gz); be -= lr*gz.sum(0)
+    Wd /= np.linalg.norm(Wd, axis=1, keepdims=True) + 1e-8
+match = np.abs(dirs @ Wd.T).max(1)
+print("how well each hidden feature was recovered (1.0 = perfect):", match.round(2))
+plot(losses, labels=["reconstruction loss"])
+`,
 blank:String.raw`import numpy as np
 # Scratchpad: try an idea from the paper here.
 x = np.linspace(-3, 3, 100)
@@ -545,8 +776,9 @@ async function initDb(){
   }catch(e){if(!done){done=true;clearTimeout(fallback);ready=true;mode="local";setSync("Saved on this device only");render()}}
 }
 async function initSample(){
+  claude.use("assets").then(a=>{assets=a;if(cur.view==="paper"&&cur.tab==="read"&&!R&&!st(cur.id).pdf)rerenderKeep()}).catch(()=>{});
   try{sample=await claude.use("sample");if(sample&&sample.limits){const l=await sample.limits();canSearch=!!(l&&l.webSearch)}}catch(e){sample=null}
-  if(cur.view==="paper"&&(cur.tab==="ask"||cur.tab==="related"))render();
+  if(cur.view==="path"||(cur.view==="paper"&&(cur.tab==="ask"||cur.tab==="related")))rerenderKeep();
 }
 
 /* ---------------- Routing ---------------- */
@@ -575,7 +807,7 @@ function softRender(first){
   const a=document.activeElement;
   if(!first&&a&&(a.id==="notes-ta"||a.id==="code-ta"||a.id==="askq"||a.id==="passage"||a.id==="addq"||a.id==="libq"))return;
   if(!first&&cur.view==="paper"&&cur.tab==="code")return;
-  if(!first&&cur.view==="paper"&&cur.tab==="simulate")return;
+  if(!first&&cur.view==="paper"&&(cur.tab==="simulate"||cur.tab==="read"))return;
   const y=scrollY;render();scrollTo(0,y);
 }
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
@@ -625,9 +857,9 @@ function viewPath(){
   const tracks=TRACKS.map((t,i)=>{const ps=P.filter(p=>p.tr===i),r=ps.filter(p=>st(p.id).status==="read").length;return `<div class="bar"><span>${esc(t)}</span><i><b style="width:${Math.round(r/ps.length*100)}%"></b></i><span>${r} / ${ps.length}</span></div>`}).join("");
   return `<div class="zone"><div class="in hero">
 <h1>Your path into AI research</h1>
-<p>${P.length} landmark papers, from backpropagation to Constitutional AI. Each one comes with a plain-English summary, an analogy, a simulation you can play with, Python you can run, a Claude tutor and a notebook. Arrows show which paper builds on which, so start on the left.</p>
+<p>${P.length} landmark papers, from backpropagation (1986) to reasoning models (2025). Each one comes with a reader,  a plain-English summary, an analogy, a simulation you can play with, Python you can run, a Claude tutor and a notebook. Arrows show which paper builds on which, so start on the left.</p>
 <div class="mapwrap"><div class="scroll">${mapSvg()}</div>
-<div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="border-color:var(--cob);background:var(--zone)"></span>Reading</span><span><span class="sw" style="background:var(--cob);border-color:var(--cob)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span></div></div>
+<div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="border-color:var(--cob);background:var(--zone)"></span>Reading</span><span><span class="sw" style="background:var(--cob);border-color:var(--cob)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--cob);font-weight:600">Scroll sideways for 2023–2025 →</span></div></div>
 </div></div>
 <div class="in">
 <section class="sec grid">
@@ -639,6 +871,7 @@ ${reading.length&&next.length?`<h3 style="margin-top:16px">Up next</h3><ul class
 <p class="meta" style="font-size:15px;margin:0 0 8px">From S. Keshav's short guide “How to Read a Paper”.</p>
 <ul style="margin:0;padding-left:20px"><li><b>Pass 1, 10 minutes.</b> Title, abstract, introduction, section headings, conclusion. Glance at the figures. Can you say what problem it solves?</li><li><b>Pass 2, an hour.</b> Read the whole thing but skip proofs. Study each figure and its axes. Note terms you don't know and ask the tutor.</li><li><b>Pass 3, as long as it takes.</b> Re-derive the key equation or re-implement the core idea in the Code tab.</li></ul></div>
 </section>
+${latestHtml()}
 <p class="foot">Summaries, analogies and starter code are written for learning and simplify the papers; check the paper itself before quoting a claim.</p>
 </div>`;
 }
@@ -672,7 +905,7 @@ function viewNotes(){
 <input id="noteq" type="search" placeholder="Search your notes" value="${esc(drafts.noteq||"")}" style="max-width:420px;margin-top:16px" aria-label="Search notes"></div></div>
 <div class="in sec">${items.length?`<ul class="list">${items.map(p=>`<li class="row"><div class="main"><a class="t" href="#${esc(p.id)}-notes">${esc(p.t)}</a><div class="meta">${st(p.id).ts?"Edited "+new Date(st(p.id).ts).toLocaleString():""}</div><div style="white-space:pre-wrap;margin-top:8px;max-height:9.5em;overflow:hidden">${esc(st(p.id).notes)}</div></div></li>`).join("")}</ul>`:`<p class="empty">${q?"No notes match.":"No notes yet. Open a paper and use its Notes tab, or save a tutor answer to your notes."}</p>`}</div>`;
 }
-const TABS=[["overview","Overview"],["simulate","Simulate"],["code","Code"],["ask","Ask Claude"],["notes","Notes"],["related","Related"]];
+const TABS=[["overview","Overview"],["read","Read"],["simulate","Simulate"],["code","Code"],["ask","Ask Claude"],["notes","Notes"],["related","Later work"]];
 function viewPaper(id,tab){
   const p=getP(id),s=st(id),status=s.status||"todo";
   const L=links(p);
@@ -694,11 +927,12 @@ ${p.why?`<h3 style="margin:18px 0 6px">Why it matters</h3><p>${esc(p.why)}</p>`:
 ${p.ideas&&p.ideas.length?`<h3 style="margin:18px 0 6px">Key ideas</h3><ul>${p.ideas.map(i=>`<li>${esc(i)}</li>`).join("")}</ul>`:""}</div>
 <div>${p.an?`<div class="analogy"><h3 style="margin-bottom:6px">The analogy</h3><p style="margin:0">${esc(p.an)}</p></div>`:""}
 ${p.terms&&p.terms.length?`<h3 style="margin:20px 0 10px">Terms you'll meet</h3><dl class="terms">${p.terms.map(([t,d])=>`<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl>`:""}
-<div class="controls" style="margin-top:20px"><a class="btn pri" href="#${esc(p.id)}-simulate">Play with it</a><a class="btn" href="#${esc(p.id)}-ask">Ask for another analogy</a></div></div></div>`;
+<div class="controls" style="margin-top:20px"><a class="btn pri" href="#${esc(p.id)}-read">Read it here</a><a class="btn" href="#${esc(p.id)}-simulate">Play with it</a><a class="btn" href="#${esc(p.id)}-ask">Ask for another analogy</a></div></div></div>`;
   if(tab==="simulate"){const k=simChoice[p.id]||p.sim||"mlp";return `<div class="controls" style="margin-bottom:14px"><label for="simsel">Simulation</label><select id="simsel" style="width:auto">${Object.entries(SIMS).map(([v,l])=>`<option value="${v}" ${v===k?"selected":""}>${l}</option>`).join("")}</select></div><div id="sim"></div>`}
   if(tab==="code"){const code=st(p.id).code??CODE[p.code||"blank"];return `<div class="simgrid"><div><textarea id="code-ta" class="editor" spellcheck="false" aria-label="Python code">${esc(code)}</textarea>
 <div class="controls" style="margin-top:10px"><button class="btn pri" id="run">Run Python</button><button class="btn" id="resetcode">Reset to starter</button><span class="meta" id="pystat">Python runs in your browser (first run downloads about 10 MB).</span></div></div>
 <div><h3 style="margin-bottom:8px">Output</h3><pre class="out" id="pyout">Press Run.</pre><canvas id="pyplot" height="220" style="margin-top:12px" aria-label="Plot output"></canvas><p class="meta">Call <code>plot(series1, series2, labels=[...])</code> to draw lines here. Your edits are saved with this paper.</p></div></div>`}
+  if(tab==="read")return readerHtml(p);
   if(tab==="ask")return askHtml(p);
   if(tab==="notes")return `<div style="max-width:860px"><textarea id="notes-ta" class="note-ta" placeholder="${ready?"Questions, summaries in your own words, equations to re-derive…":"Loading your notes…"}" ${ready?"":"disabled"} aria-label="Notes">${esc(st(p.id).notes||"")}</textarea><p class="meta" id="notestat">${mode==="db"?"Saves as you type and syncs to your other devices.":"Saves as you type on this device."}</p></div>`;
   if(tab==="related")return relatedHtml(p);
@@ -718,21 +952,6 @@ function msgHtml(m,i){
   if(m.role==="user")return `<div class="msg me">${esc(m.show||m.content)}</div>`;
   return `<div class="msg" data-i="${i}"><div class="mdbody">${md(m.content)}</div><div class="acts"><button class="btn sm" data-savemsg="${i}">Save to notes</button></div></div>`;
 }
-function relatedHtml(p){
-  const built=(p.b||[]).map(getP).filter(Boolean);
-  const led=P.filter(q=>q.b.includes(p.id));
-  const found=(st(p.id).found||[]);
-  const sec=(t,ps)=>ps.length?`<h3 style="margin:18px 0 8px">${t}</h3><ul class="list">${ps.map(q=>rowHtml(q)).join("")}</ul>`:"";
-  return `<div style="max-width:900px">${sec("Builds on",built)}${sec("Led to",led)}
-<h3 style="margin:22px 0 8px">Find more with Claude</h3>
-${sample?`<p class="meta" style="margin:0 0 10px">${canSearch?"Claude searches the web for related papers.":"Claude suggests from memory; check each link."} Pin one to add it to your library.</p><button class="btn pri" id="findrel">Find related papers</button>`:`<p class="empty">Open Paper Lab in Claude to search for related papers.</p>`}
-<div id="relout" style="margin-top:12px">${found.length?foundHtml(p,found):""}</div></div>`;
-}
-function foundHtml(p,found){
-  return `<ul class="list">${found.map((f,i)=>{const u=safeUrl(f.url);const added=Object.values(U).some(v=>v&&v.custom&&v.custom.t===f.title);
-  return `<li class="row"><div class="main">${u?`<a class="t" href="${esc(u)}" target="_blank" rel="noopener">${esc(f.title)}</a>`:`<span class="t" style="font-weight:600">${esc(f.title)}</span>`}<div class="meta">${esc(f.year||"")}${f.relation?" · "+esc(f.relation):""}</div><div style="margin-top:4px;font-size:15px">${esc(f.why||"")}</div></div><button class="btn sm" data-addfound="${i}" ${added?"disabled":""}>${added?"Pinned":"Pin"}</button></li>`}).join("")}</ul>`;
-}
-
 /* ---------------- Wiring after render ---------------- */
 const simChoice={};
 function after(){
@@ -744,6 +963,7 @@ function after(){
     $("#addq").oninput=e=>drafts.addq=e.target.value;
     $("#addform").onsubmit=e=>{e.preventDefault();addPaper()};
   }
+  if(cur.view==="path"){wireLatest();const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
   if(cur.view==="notes"){const q=$("#noteq");q.oninput=()=>{drafts.noteq=q.value;const pos=q.selectionStart;render();const n=$("#noteq");n.focus();n.setSelectionRange(pos,pos)}}
   if(cur.view!=="paper")return;
   const p=getP(cur.id);
@@ -751,9 +971,10 @@ function after(){
   const del=$("#delpaper");if(del)del.onclick=()=>{if(del.dataset.sure){remove(p.id);location.hash="library"}else{del.dataset.sure=1;del.textContent="Tap again to remove"}};
   if(cur.tab==="simulate"){const sel=$("#simsel");const mount=()=>{if(cleanup)cleanup();cleanup=SIM[sel.value]($("#sim"))};sel.onchange=()=>{simChoice[p.id]=sel.value;mount()};mount()}
   if(cur.tab==="code")wireCode(p);
-  if(cur.tab==="notes"){const ta=$("#notes-ta"),stat=$("#notestat");ta.oninput=()=>{save(p.id,{notes:ta.value},800);stat.textContent="Saving…";clearTimeout(ta._t);ta._t=setTimeout(()=>stat.textContent=mode==="db"?"Saved and synced.":"Saved on this device.",1300)}}
+  if(cur.tab==="notes")wireNotes(p);
   if(cur.tab==="ask"&&sample)wireAsk(p);
-  if(cur.tab==="related"){const b=$("#findrel");if(b)b.onclick=()=>findRelated(p,b);wireFound(p)}
+  if(cur.tab==="read")wireReader(p);
+  if(cur.tab==="related")wireRelated(p);
 }
 
 /* ---------------- Claude: tutor ---------------- */
@@ -768,10 +989,10 @@ ${notes?`The reader's notes so far:\n${notes}\n`:""}`;
 let askAbort=null;
 function wireAsk(p){
   const form=$("#askform"),q=$("#askq"),pa=$("#passage");
-  q.oninput=()=>drafts["askq_"+p.id]=q.value;pa.oninput=()=>drafts["passage_"+p.id]=pa.value;
-  form.onsubmit=e=>{e.preventDefault();const text=q.value.trim(),pass=pa.value.trim();if(!text&&!pass)return;
+  q.oninput=()=>drafts["askq_"+p.id]=q.value;if(pa)pa.oninput=()=>drafts["passage_"+p.id]=pa.value;
+  form.onsubmit=e=>{e.preventDefault();const text=q.value.trim(),pass=pa?pa.value.trim():"";if(!text&&!pass)return;
     const full=(pass?`Passage from the paper:\n"""${pass}"""\n\n`:"")+(text||"What does this passage mean? Explain it simply, then with an analogy.");
-    ask(p,full,(pass?"[passage] ":"")+(text||"What does this passage mean?"));q.value="";pa.value="";drafts["askq_"+p.id]="";drafts["passage_"+p.id]=""};
+    ask(p,full,(pass?"[passage] ":"")+(text||"What does this passage mean?"));q.value="";if(pa)pa.value="";drafts["askq_"+p.id]="";drafts["passage_"+p.id]=""};
   document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{const [q_,l]=MODES[+b.dataset.mode];ask(p,q_,l)});
   const c=$("#askclear");if(c)c.onclick=()=>{chats[p.id]=[];render()};
   wireSaveMsg(p);
@@ -779,17 +1000,17 @@ function wireAsk(p){
 function wireSaveMsg(p){
   document.querySelectorAll("[data-savemsg]").forEach(b=>b.onclick=()=>{
     const m=(chats[p.id]||[])[+b.dataset.savemsg];if(!m)return;
-    const prev=(st(p.id).notes||"").trimEnd();
     const add=`--- From the tutor, ${new Date().toLocaleDateString()} ---\n${m.content.trim()}\n`;
-    if(save(p.id,{notes:(prev?prev+"\n\n":"")+add},0)){b.textContent="Saved";b.disabled=true;toast("Added to this paper's notes")}
+    if(appendNote(p,add)){b.textContent="Saved";b.disabled=true;toast("Added to this paper's notes")}
   });
 }
 async function ask(p,question,show){
+  if(!sample){toast("The tutor works when Paper Lab is open in Claude");return}
   if(askAbort)askAbort.abort();
   const c=chats[p.id]=chats[p.id]||[];
   c.push({role:"user",content:question,show});
   const msgs=c.map((m,i)=>({role:m.role,content:i===0?context(p)+"\nQuestion: "+m.content:m.content}));
-  const chat=$("#chat");if(c.length===1)chat.innerHTML="";
+  const chat=$("#chat");if(!chat)return;if(c.length===1)chat.innerHTML="";
   chat.insertAdjacentHTML("beforeend",`<div class="msg me">${esc(show)}</div><div class="msg" id="pending"><div class="mdbody">Thinking…</div></div>`);
   const pend=$("#pending .mdbody");pend.scrollIntoView({block:"nearest",behavior:"smooth"});
   const send=$("#asksend");if(send)send.disabled=true;
@@ -800,34 +1021,17 @@ async function ask(p,question,show){
   }catch(e){
     c.pop();
     const msg=e&&e.code==="rate_limited"?"Claude is busy right now. Wait a minute and try again.":e&&e.code==="not_granted"?"Claude access wasn't allowed for this page.":e&&e.name==="AbortError"?"Stopped.":"Something went wrong asking Claude. Try again.";
-    if(pend.isConnected)pend.textContent=msg;
+    if(pend.isConnected){pend.textContent=msg;pend.parentElement.removeAttribute("id")}
     if(send)send.disabled=false;return;
   }
-  if(cur.view==="paper"&&cur.id===p.id&&cur.tab==="ask"){const y=scrollY;render();scrollTo(0,y)}
+  if(cur.view==="paper"&&cur.id===p.id&&cur.tab==="ask"){rerenderKeep();return}
+  const pd=$("#pending");if(pd){pd.outerHTML=msgHtml(c[c.length-1],c.length-1);wireSaveMsg(p)}
+  if(send)send.disabled=false;
 }
 
-/* ---------------- Claude: related papers & add paper ---------------- */
-async function findRelated(p,btn){
-  btn.disabled=true;btn.textContent="Searching…";
-  const known=allPapers().map(x=>x.t).join("; ");
-  try{
-    const v=await sample.json(`Find 6 real research papers closely related to "${p.t}"${p.y?` (${p.y})`:""} that a newcomer to AI research should read next: a mix of prerequisites, direct follow-ups and accessible surveys or blog-style explainers from the authors. Skip these, which the reader already has: ${known}.
-Return JSON only: an array of objects with keys "title" (exact paper title), "year" (number), "url" (https link to arXiv abs page or official page), "relation" (one of "prerequisite", "follow-up", "alternative", "survey"), "why" (one sentence on why it is worth reading after this paper).`,{webSearch:canSearch,modelTier:"default"});
-    const arr=(Array.isArray(v)?v:(v&&v.papers)||[]).filter(x=>x&&typeof x.title==="string").slice(0,8).map(x=>({title:String(x.title).slice(0,300),year:Number(x.year)||"",url:safeUrl(String(x.url||"")),relation:String(x.relation||"").slice(0,30),why:String(x.why||"").slice(0,400)}));
-    save(p.id,{found:arr},0);
-    $("#relout").innerHTML=arr.length?foundHtml(p,arr):`<p class="empty">No results. Try again.</p>`;wireFound(p);
-  }catch(e){$("#relout").innerHTML=`<p class="empty">${e&&e.code==="rate_limited"?"Claude is busy, try again in a minute.":"Couldn't fetch related papers. Try again."}</p>`}
-  btn.disabled=false;btn.textContent="Find related papers";
-}
+/* ---------------- Claude: add paper ---------------- */
 function arxivOf(u){const m=String(u||"").match(/(\d{4}\.\d{4,5})/);return m?m[1]:""}
 function newId(){return "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
-function wireFound(p){
-  document.querySelectorAll("[data-addfound]").forEach(b=>b.onclick=()=>{
-    const f=(st(p.id).found||[])[+b.dataset.addfound];if(!f)return;
-    const id=newId(),ax=arxivOf(f.url);
-    if(save(id,{pinned:true,status:"todo",custom:{t:f.title,y:f.year,url:f.url,arxiv:ax,tldr:f.why,a:"",b:[p.id],from:p.id}},0)){b.textContent="Pinned";b.disabled=true;toast("Pinned and added to your library")}
-  });
-}
 async function addPaper(){
   const inp=$("#addq"),msg=$("#addmsg"),btn=$("#addbtn"),q=inp.value.trim();if(!q)return;
   if(!ready){toast("Still loading your library");return}
@@ -848,6 +1052,268 @@ Return JSON only with keys: "title", "authors" (short, e.g. "Rafailov et al."), 
     const id=newId();save(id,{pinned:true,status:"todo",custom},0);drafts.addq="";location.hash=id;
   }catch(e){msg.textContent=e&&e.code==="nf"?"Couldn't identify that paper. Try the exact title or an arXiv link.":e&&e.code==="rate_limited"?"Claude is busy, try again in a minute.":"Something went wrong. Try again."}
   btn.disabled=false;
+}
+
+function folItems(p){
+  return (FOL[p.id]||[]).map(f=>{
+    if(f[1]&&f[1][0]==="@"){const q=BY[f[1].slice(1)];return q?{rel:f[0],title:q.t,year:q.y,internal:q.id,why:q.tldr.split(/(?<=\.)\s/)[0]}:null}
+    const ref=f[3]||"";return {rel:f[0],title:f[1],year:f[2],arxiv:/^\d{4}\.\d{4,5}$/.test(ref)?ref:"",url:/^https:\/\//.test(ref)?ref:"",why:f[4]||""};
+  }).filter(Boolean);
+}
+const itemLink=f=>f.internal?"#"+f.internal:f.arxiv?"https://arxiv.org/abs/"+f.arxiv:safeUrl(f.url)||"https://scholar.google.com/scholar?q="+encodeURIComponent(f.title);
+const findCustom=title=>{const t=String(title).toLowerCase().trim();const e=Object.entries(U).find(([k,v])=>v&&v.custom&&String(v.custom.t).toLowerCase().trim()===t);return e?e[0]:null};
+function pinPaper(f,from){
+  const have=findCustom(f.title);if(have){if(!st(have).pinned)save(have,{pinned:true},0);return have}
+  const id=newId(),ax=f.arxiv||arxivOf(f.url);
+  if(!save(id,{pinned:true,status:"todo",custom:{t:String(f.title).slice(0,300),y:f.year||"",url:f.url||(ax?"https://arxiv.org/abs/"+ax:""),arxiv:ax,tldr:String(f.why||"").slice(0,600),a:"",b:from&&getP(from)?[from]:[]}},0))return null;
+  return id;
+}
+function itemRow(f,attr){
+  const internal=f.internal,have=!internal&&findCustom(f.title),href=itemLink(f),ext=!internal;
+  const act=internal?`<a class="btn sm" href="#${esc(internal)}">In your path</a>`:have?`<a class="btn sm" href="#${esc(have)}">Open</a>`:`<button class="btn sm" ${attr}>Pin</button>`;
+  return `<li class="row"><div class="main">${f.rel&&REL[f.rel]?`<span class="pill ${f.rel==="challenges"?"hot":""}">${esc(REL[f.rel])}</span> `:f.area?`<span class="pill">${esc(f.area)}</span> `:""}<a class="t" href="${esc(href)}" ${ext?'target="_blank" rel="noopener"':""}>${esc(f.title)}</a>
+<div class="meta">${esc(f.date||f.year||"")}${f.arxiv?" · arXiv "+esc(f.arxiv):""}${!internal&&!f.arxiv&&!safeUrl(f.url)?" · opens a search":""}</div>${f.why?`<div style="margin-top:4px;font-size:15px">${esc(f.why)}</div>`:""}${f.bg&&BY[f.bg]?`<div class="meta" style="margin-top:4px">Background: <a href="#${esc(f.bg)}">${esc(BY[f.bg].s)}</a></div>`:""}</div>${act}</li>`;
+}
+let folFilter="all";
+function relatedHtml(p){
+  const items=folItems(p),rels=[...new Set(items.map(f=>f.rel))];
+  if(folFilter!=="all"&&!rels.includes(folFilter))folFilter="all";
+  const shown=items.filter(f=>folFilter==="all"||f.rel===folFilter);
+  const built=(p.b||[]).map(getP).filter(Boolean),led=P.filter(q=>q.b.includes(p.id));
+  const found=st(p.id).found||[];
+  return `<div style="max-width:900px">
+<h2 style="margin-bottom:6px">Later work worth reading</h2>
+<p class="meta" style="margin:0 0 12px">${items.length?"Papers that improved on this one, challenged or refuted it, explained it or replaced it. Curated up to mid-2025; use “Find newer work” below for the latest.":"No curated list for papers you added. Use “Find newer work” below."}</p>
+${rels.length>1?`<div class="seg" role="group" aria-label="Filter by relation" style="margin-bottom:12px;flex-wrap:wrap">${[["all","All"]].concat(rels.map(r=>[r,REL[r]])).map(([k,l])=>`<button data-folf="${k}" aria-pressed="${folFilter===k}">${esc(l)}</button>`).join("")}</div>`:""}
+${shown.length?`<ul class="list">${shown.map(f=>itemRow(f,`data-folpin="${items.indexOf(f)}"`)).join("")}</ul>`:""}
+<h2 style="margin:28px 0 6px">Find newer work</h2>
+${sample?`<p class="meta" style="margin:0 0 10px">${canSearch?"Claude searches the web for recent improvements, refutations and follow-ups.":"Claude suggests from memory, so check each link."} Pin one to add it to your library.</p><button class="btn pri" id="findrel">${found.length?"Search again":"Find newer work"}</button>`:`<p class="empty">Open Paper Lab in Claude to search for newer work.</p>`}
+<div id="relout" style="margin-top:12px">${found.length?`<ul class="list">${found.map((f,i)=>itemRow(f,`data-addfound="${i}"`)).join("")}</ul>`:""}</div>
+${built.length||led.length?`<h2 style="margin:28px 0 6px">In this path</h2>`:""}
+${built.length?`<h3 style="margin:12px 0 8px">Builds on</h3><ul class="list">${built.map(q=>rowHtml(q)).join("")}</ul>`:""}
+${led.length?`<h3 style="margin:16px 0 8px">Led to</h3><ul class="list">${led.map(q=>rowHtml(q)).join("")}</ul>`:""}
+</div>`;
+}
+function wireRelated(p){
+  document.querySelectorAll("[data-folf]").forEach(b=>b.onclick=()=>{folFilter=b.dataset.folf;rerenderKeep()});
+  document.querySelectorAll("[data-folpin]").forEach(b=>b.onclick=()=>{const f=folItems(p)[+b.dataset.folpin];if(f&&pinPaper(f,p.id)){toast("Pinned and added to your library");rerenderKeep()}});
+  document.querySelectorAll("[data-addfound]").forEach(b=>b.onclick=()=>{const f=(st(p.id).found||[])[+b.dataset.addfound];if(f&&pinPaper(f,p.id)){toast("Pinned and added to your library");rerenderKeep()}});
+  const b=$("#findrel");if(b)b.onclick=()=>findRelated(p,b);
+}
+function rerenderKeep(){const y=scrollY;render();scrollTo(0,y)}
+async function findRelated(p,btn){
+  btn.disabled=true;btn.textContent="Searching…";
+  const known=[...new Set(allPapers().map(x=>x.t).concat(folItems(p).map(f=>f.title)))].join("; ");
+  try{
+    const v=await sample.json(`The reader is studying the paper "${p.t}"${p.y?` (${p.y})`:""}. Find the most important later work on it, published after it, favouring the last two or three years where such work exists: papers that substantially improved it, replaced it, refuted or challenged its claims, failed to replicate it, or explained why it works. Do not include papers the reader already has: ${known}.
+Return JSON only: an array of up to 8 objects with keys "title" (exact title), "year" (number), "url" (https link, the arXiv abstract page if there is one), "relation" (one of "improves", "challenges", "extends", "explains", "replaces"), "why" (one sentence on what it changed about the original).`,{webSearch:canSearch,modelTier:"default"});
+    const arr=(Array.isArray(v)?v:(v&&(v.papers||v.items))||[]).filter(x=>x&&typeof x.title==="string").slice(0,8).map(x=>({title:String(x.title).slice(0,300),year:Number(x.year)||"",url:safeUrl(String(x.url||"")),arxiv:arxivOf(x.url),rel:REL[x.relation]?String(x.relation):"extends",why:String(x.why||"").slice(0,400)}));
+    save(p.id,{found:arr},0);
+    if(cur.id===p.id&&cur.tab==="related")rerenderKeep();
+  }catch(e){const o=$("#relout");if(o)o.innerHTML=`<p class="empty">${e&&e.code==="rate_limited"?"Claude is busy, try again in a minute.":"Couldn't search right now. Try again."}</p>`;btn.disabled=false;btn.textContent="Find newer work"}
+}
+/* Latest advances feed (Path page) */
+function latestHtml(){
+  const feed=st("feed"),items=feed.items||[];
+  const recent=P.filter(p=>p.y>=2024).sort((a,b)=>b.y-a.y);
+  return `<section class="sec"><h2 style="margin-bottom:6px">Latest advances</h2>
+<p class="meta" style="margin:0 0 12px;max-width:70ch">The path runs to early 2025. ${sample?"Ask Claude to search the web for the notable papers of the last few months; each comes with the background paper to read first.":"Open Paper Lab in Claude to search the web for the newest papers."}</p>
+${sample?`<div class="controls" style="margin-bottom:12px"><button class="btn pri" id="latest">${items.length?"Check again":"Find the latest papers"}</button>${feed.at?`<span class="meta">Last checked ${esc(new Date(feed.at).toLocaleDateString())}</span>`:""}</div>`:""}
+<div id="latestout">${items.length?`<ul class="list">${items.map((f,i)=>itemRow(f,`data-latestpin="${i}"`)).join("")}</ul>`:`<h3 style="margin:4px 0 8px">Newest in the path</h3><ul class="list">${recent.map(p=>rowHtml(p,`<div class="meta" style="margin-top:4px">${esc(p.tldr.split(/(?<=\.)\s/)[0])}</div>`)).join("")}</ul>`}</div></section>`;
+}
+function wireLatest(){
+  document.querySelectorAll("[data-latestpin]").forEach(b=>b.onclick=()=>{const f=(st("feed").items||[])[+b.dataset.latestpin];if(f&&pinPaper(f,f.bg)){toast("Pinned and added to your library");rerenderKeep()}});
+  const b=$("#latest");if(!b)return;
+  b.onclick=async()=>{
+    if(!ready){toast("Still loading your library");return}
+    b.disabled=true;b.textContent="Searching…";
+    const today=new Date().toLocaleDateString("en-CA");
+    try{
+      const v=await sample.json(`Today's date is ${today}. Search the web for the most important new AI research papers and technical reports from about the last three months: the ones a newcomer to AI research should know about. Prefer work with real impact or wide discussion over minor results, and cover a range of areas.
+Return JSON only: an array of up to 8 objects with keys "title" (exact title), "date" ("YYYY-MM"), "url" (https link, ideally the arXiv abstract page), "area" (one of "Language models", "Reasoning & agents", "Alignment & safety", "Interpretability", "Vision & generative", "Efficiency", "Other"), "why" (one or two plain sentences on what is new), "builds_on" (the id of the closest background paper from this list, or ""): ${P.map(p=>p.id+" = "+p.s).join(", ")}.`,{webSearch:canSearch,modelTier:"default"});
+      const arr=(Array.isArray(v)?v:(v&&(v.papers||v.items))||[]).filter(x=>x&&typeof x.title==="string").slice(0,8).map(x=>({title:String(x.title).slice(0,300),date:String(x.date||"").slice(0,10),url:safeUrl(String(x.url||"")),arxiv:arxivOf(x.url),area:String(x.area||"").slice(0,40),why:String(x.why||"").slice(0,500),bg:BY[x.builds_on]?String(x.builds_on):""}));
+      save("feed",{items:arr,at:Date.now()},0);
+      if(cur.view==="path")rerenderKeep();
+    }catch(e){toast(e&&e.code==="rate_limited"?"Claude is busy, try again in a minute.":"Couldn't search right now. Try again.");b.disabled=false;b.textContent="Find the latest papers"}
+  };
+}
+
+/* ---------------- In-app PDF reader ---------------- */
+let R=null,Rloading=null,assets=null;
+const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("Couldn't load "+src));document.head.appendChild(s)})}
+let pdfLibP=null;
+function getPdfLib(){return pdfLibP=pdfLibP||(async()=>{
+  // Loading the worker as a plain script lets pdf.js run on the main thread (the page may not start cross-origin workers)
+  await loadScript(PDFJS+"pdf.worker.min.js");await loadScript(PDFJS+"pdf.min.js");
+  const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";return lib})().catch(e=>{pdfLibP=null;throw e})}
+const pdfLinkOf=p=>p.arxiv?"https://arxiv.org/pdf/"+p.arxiv:safeUrl(p.url);
+function getPdfPanel(p,msg){
+  const l=pdfLinkOf(p);
+  return `<div class="panel drop" id="drop" style="max-width:640px;margin:20px auto"><h3>Read the paper here</h3>
+<ol style="padding-left:20px;margin:8px 0 14px"><li>${l?`<a href="${esc(l)}" target="_blank" rel="noopener">Download the PDF</a>`:"Download the paper's PDF"} and save it. On a phone: open it, tap Share, then Save to Files.</li><li>Choose the file here${assets?". It's saved to your library, so it opens here on all your devices.":". (Outside Claude it isn't saved, so you'll choose it again next time.)"}</li></ol>
+<label class="btn pri" style="display:inline-flex;align-items:center">Choose PDF<input type="file" accept="application/pdf,.pdf" id="pdffile" hidden></label><span class="meta"> or drop it here</span>
+<p class="meta" id="pdfmsg">${esc(msg||"")}</p></div>`;
+}
+function readerHtml(p){
+  const s=st(p.id),c=chats[p.id]||[];
+  return `<div class="reader"><div class="rmain">
+<div class="rbar" id="rbar" hidden>
+<button class="btn sm" id="pgprev" aria-label="Previous page">‹</button><label class="meta" style="display:flex;gap:6px;align-items:center">Page <input id="pgin" type="number" min="1" inputmode="numeric" style="width:4.6em;min-height:36px;padding:4px 6px" aria-label="Page number"> of <span id="pgn">?</span></label><button class="btn sm" id="pgnext" aria-label="Next page">›</button>
+<button class="btn sm" id="zout" aria-label="Zoom out">−</button><span class="readout" id="zv">100%</span><button class="btn sm" id="zin" aria-label="Zoom in">+</button>
+<button class="btn sm pri" id="askpage">Explain this page</button>
+<label class="btn sm" style="display:inline-flex;align-items:center">Replace PDF<input type="file" accept="application/pdf,.pdf" id="pdffile2" hidden></label>
+<button class="btn sm" id="pdfdel">Remove</button></div>
+<div id="rpages">${s.pdf||(R&&R.pid===p.id)?`<p class="meta" style="text-align:center;padding:30px">Loading PDF…</p>`:getPdfPanel(p)}</div></div>
+<aside class="rside" id="rside" aria-label="Tutor and notes">
+<div class="controls" style="justify-content:space-between"><div class="seg" role="group" aria-label="Side panel"><button data-side="tutor" aria-pressed="true">Tutor</button><button data-side="notes" aria-pressed="false">Notes</button></div><button class="btn sm rclose" id="rclose">Close</button></div>
+<div id="side-tutor" style="display:grid;gap:10px"><p class="meta" style="margin:0">Select text in the paper to explain it, get an analogy or quote it in your notes. “Explain this page” sends the page you're on.</p>
+<div class="chat" id="chat">${c.map((m,i)=>msgHtml(m,i)).join("")}</div>
+<form id="askform" class="controls"><input id="askq" type="text" placeholder="Ask about this paper" value="${esc(drafts["askq_"+p.id]||"")}" style="flex:1 1 160px" aria-label="Question"><button class="btn pri" id="asksend">Ask</button></form></div>
+<div id="side-notes" hidden><textarea id="notes-ta" class="note-ta" style="min-height:240px" placeholder="${ready?"Your notes on this paper":"Loading your notes…"}" ${ready?"":"disabled"} aria-label="Notes">${esc(s.notes||"")}</textarea><p class="meta" id="notestat"></p></div>
+</aside></div>
+<button class="btn pri fab" id="rfab">Tutor &amp; notes</button>
+<div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="analogy">Analogy</button><button data-sel="note">Add to notes</button></div>`;
+}
+function openSide(which){
+  const side=$("#rside");if(!side)return;side.classList.add("open");
+  document.querySelectorAll("[data-side]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.side===which));
+  $("#side-tutor").hidden=which!=="tutor";$("#side-notes").hidden=which!=="notes";
+}
+function wireGet(p){
+  const f=$("#pdffile");if(f)f.onchange=()=>f.files[0]&&handleFile(p,f.files[0]);
+  const d=$("#drop");if(!d)return;
+  d.ondragover=e=>{e.preventDefault();d.classList.add("over")};d.ondragleave=()=>d.classList.remove("over");
+  d.ondrop=e=>{e.preventDefault();d.classList.remove("over");const file=e.dataTransfer.files[0];if(file)handleFile(p,file)};
+}
+async function handleFile(p,file){
+  if(!(file.type==="application/pdf"||/\.pdf$/i.test(file.name))){toast("That isn't a PDF");return}
+  if(file.size>32*1024*1024){toast("That PDF is over 32 MB, too big to save");return}
+  const buf=new Uint8Array(await file.arrayBuffer());
+  const ok=await openFrom(p,{data:buf});
+  if(!ok)return;
+  if(!assets){toast("Opened. Outside Claude it isn't saved, so choose it again next time.");return}
+  if(!ready){toast("Opened. It will be saved once your library has loaded; choose it again if it doesn't stay.");return}
+  try{
+    setSync("Saving PDF…");
+    const r=await assets.upload(file.type==="application/pdf"?file:new Blob([await file.arrayBuffer()],{type:"application/pdf"}));
+    const old=st(p.id).pdf;
+    save(p.id,{pdf:r.id,pdfName:file.name.slice(0,200),page:1},0);
+    if(old&&old!==r.id)assets.delete(old).catch(()=>{});
+    toast("PDF saved. It opens here on your other devices too.");setSync(mode==="db"?"Synced across your devices":"Saved on this device only");
+  }catch(e){toast(e&&e.message?String(e.message).slice(0,120):"Couldn't save the PDF; it's open for now.");setSync(mode==="db"?"Synced across your devices":"Saved on this device only")}
+}
+async function openFrom(p,src){
+  const box=$("#rpages");if(box)box.innerHTML=`<p class="meta" style="text-align:center;padding:30px">Loading PDF…</p>`;
+  Rloading=p.id;
+  try{
+    const lib=await getPdfLib();
+    const doc=await lib.getDocument(src).promise;
+    if(R&&R.doc&&R.doc!==doc)R.doc.destroy();
+    R={pid:p.id,doc,zoom:1,cur:Math.min(st(p.id).page||1,doc.numPages),text:{}};
+    Rloading=null;
+    if(cur.view==="paper"&&cur.id===p.id&&cur.tab==="read")layout();
+    return true;
+  }catch(e){
+    Rloading=null;console.warn(e);
+    const b=$("#rpages");if(b&&cur.id===p.id){b.innerHTML=getPdfPanel(p,src.url?"Couldn't open the saved PDF. Choose the file again.":"Couldn't open that file as a PDF.");wireGet(p)}
+    return false;
+  }
+}
+async function layout(){
+  const box=$("#rpages");if(!box||!R)return;
+  const myR=R;$("#rbar").hidden=false;$("#pgn").textContent=R.doc.numPages;
+  const v1=(await R.doc.getPage(1)).getViewport({scale:1});if(myR!==R||!box.isConnected)return;
+  const avail=Math.max(260,box.clientWidth-8);
+  R.scale=avail/v1.width*R.zoom;
+  $("#zv").textContent=Math.round(R.zoom*100)+"%";
+  box.innerHTML=Array.from({length:R.doc.numPages},(_,i)=>`<div class="pg" data-n="${i+1}" style="width:${v1.width*R.scale}px;height:${v1.height*R.scale}px" aria-label="Page ${i+1}"></div>`).join("");
+  if(R.io)R.io.disconnect();if(R.vis)R.vis.disconnect();
+  R.io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)renderPage(e.target)}),{rootMargin:"1200px 0px"});
+  R.vis=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){const n=+e.target.dataset.n;R.cur=n;const pi=$("#pgin");if(pi&&document.activeElement!==pi)pi.value=n;if(ready&&st(R.pid).page!==n)save(R.pid,{page:n},4000)}},{rootMargin:"-45% 0px -45% 0px"});
+  box.querySelectorAll(".pg").forEach(d=>{R.io.observe(d);R.vis.observe(d)});
+  $("#pgin").value=R.cur;
+  if(R.cur>1)goPage(R.cur,"auto");
+}
+async function renderPage(div){
+  if(div.dataset.done)return;div.dataset.done=1;
+  const myR=R,n=+div.dataset.n;
+  try{
+    const page=await R.doc.getPage(n);if(myR!==R||!div.isConnected)return;
+    const vp=page.getViewport({scale:R.scale});
+    div.style.width=vp.width+"px";div.style.height=vp.height+"px";div.style.setProperty("--scale-factor",vp.scale);
+    const cv=document.createElement("canvas"),d=Math.min(devicePixelRatio||1,2);
+    cv.width=Math.floor(vp.width*d);cv.height=Math.floor(vp.height*d);cv.style.width=vp.width+"px";cv.style.height=vp.height+"px";div.appendChild(cv);
+    await page.render({canvasContext:cv.getContext("2d"),viewport:vp,transform:d!==1?[d,0,0,d,0,0]:undefined}).promise;
+    const tc=await page.getTextContent();if(myR!==R)return;
+    R.text[n]=tc.items.map(i=>i.str+(i.hasEOL?"\n":" ")).join("");
+    const tl=document.createElement("div");tl.className="textLayer";div.appendChild(tl);
+    window.pdfjsLib.renderTextLayer({textContentSource:tc,container:tl,viewport:vp,textDivs:[]});
+  }catch(e){console.warn(e);delete div.dataset.done}
+}
+function goPage(n,behavior){
+  if(!R)return;n=Math.max(1,Math.min(R.doc.numPages,n|0));R.cur=n;
+  const d=document.querySelector(`.pg[data-n="${n}"]`);if(d)d.scrollIntoView({block:"start",behavior:behavior||(reduce?"auto":"smooth")});
+}
+async function pageText(n){
+  if(!R)return "";if(R.text[n])return R.text[n];
+  const tc=await (await R.doc.getPage(n)).getTextContent();return R.text[n]=tc.items.map(i=>i.str+(i.hasEOL?"\n":" ")).join("");
+}
+function appendNote(p,add){
+  const prev=(st(p.id).notes||"").trimEnd(),v=(prev?prev+"\n\n":"")+add;
+  if(!save(p.id,{notes:v},0))return false;
+  const ta=$("#notes-ta");if(ta)ta.value=v;return true;
+}
+function wireNotes(p){
+  const ta=$("#notes-ta"),stat=$("#notestat");if(!ta)return;
+  ta.oninput=()=>{save(p.id,{notes:ta.value},800);stat.textContent="Saving…";clearTimeout(ta._t);ta._t=setTimeout(()=>stat.textContent=mode==="db"?"Saved and synced.":"Saved on this device.",1300)};
+}
+function wireReader(p){
+  wireGet(p);wireAsk(p);wireNotes(p);
+  document.querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>openSide(b.dataset.side));
+  $("#rfab").onclick=()=>openSide("tutor");$("#rclose").onclick=()=>$("#rside").classList.remove("open");
+  $("#pgprev").onclick=()=>goPage(R.cur-1);$("#pgnext").onclick=()=>goPage(R.cur+1);
+  $("#pgin").onchange=e=>goPage(+e.target.value);
+  const zoom=f=>{if(!R)return;R.zoom=Math.max(0.5,Math.min(3,Math.round((R.zoom+f)*100)/100));layout()};
+  $("#zout").onclick=()=>zoom(-0.25);$("#zin").onclick=()=>zoom(0.25);
+  const f2=$("#pdffile2");f2.onchange=()=>f2.files[0]&&handleFile(p,f2.files[0]);
+  const del=$("#pdfdel");del.onclick=()=>{
+    if(!del.dataset.sure){del.dataset.sure=1;del.textContent="Tap again to remove";return}
+    const old=st(p.id).pdf;if(old&&assets)assets.delete(old).catch(()=>{});
+    if(old)save(p.id,{pdf:null,pdfName:null,page:1},0);
+    if(R&&R.pid===p.id){R.doc.destroy();R=null}
+    $("#rbar").hidden=true;$("#rpages").innerHTML=getPdfPanel(p);wireGet(p);
+  };
+  $("#askpage").onclick=async()=>{
+    if(!R)return;const n=R.cur,t=(await pageText(n)).trim();
+    if(!t){toast("This page has no selectable text (it may be a scanned image)");return}
+    openSide("tutor");
+    ask(p,`Here is the text of page ${n} of the paper, extracted from the PDF so the layout may be messy:\n"""${t.slice(0,7000)}"""\n\nExplain what this page is saying, step by step, for a reader with a CS degree who is new to ML research. Point out the one or two most important ideas or equations on it and what each symbol means.`,`Explain page ${n}`);
+  };
+  // Selection toolbar
+  const bar=$("#selbar");let selText="",selPage=0,hideT;
+  const onSel=()=>{
+    const s=getSelection(),t=s?String(s).trim():"",box=$("#rpages");
+    if(t.length>1&&box&&s.anchorNode&&box.contains(s.anchorNode)){
+      clearTimeout(hideT);selText=t.slice(0,3000);
+      const el=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement;const pg=el&&el.closest(".pg");selPage=pg?+pg.dataset.n:(R?R.cur:0);bar.hidden=false;
+    }else{clearTimeout(hideT);hideT=setTimeout(()=>bar.hidden=true,250)}
+  };
+  bar.addEventListener("pointerdown",e=>e.preventDefault());
+  bar.querySelectorAll("[data-sel]").forEach(b=>b.onclick=()=>{
+    if(!selText)return;const t=selText,n=selPage,short=t.length>70?t.slice(0,70)+"…":t;
+    if(b.dataset.sel==="note"){if(appendNote(p,`> ${t.replace(/\s*\n\s*/g," ")}\n(p. ${n})`)){toast("Quoted in your notes");openSide("notes")}}
+    else{openSide("tutor");
+      const task=b.dataset.sel==="explain"?"Explain what this passage means in plain language, define every term and symbol in it, and say why it matters for the paper's argument.":"Give an everyday analogy for what this passage describes, then say where the analogy breaks down.";
+      ask(p,`Passage from page ${n} of the paper:\n"""${t}"""\n\n${task}`,(b.dataset.sel==="explain"?"Explain: ":"Analogy for: ")+"“"+short+"”")}
+    getSelection().removeAllRanges();bar.hidden=true;
+  });
+  document.addEventListener("selectionchange",onSel);
+  let lastW=$("#rpages").clientWidth;
+  const ro=new ResizeObserver(()=>{const w=$("#rpages")?.clientWidth||0;if(R&&R.pid===p.id&&Math.abs(w-lastW)>40){lastW=w;layout()}});ro.observe($("#rpages"));
+  cleanup=()=>{document.removeEventListener("selectionchange",onSel);ro.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect()}};
+  if(R&&R.pid===p.id)layout();
+  else if(st(p.id).pdf&&Rloading!==p.id)openFrom(p,{url:"/_blob/"+st(p.id).pdf});
 }
 
 /* ---------------- Python (Pyodide) ---------------- */
