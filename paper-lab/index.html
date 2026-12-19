@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Lab</title>
+<meta name="claude:search" content="A study app for learning to read AI research papers, from backpropagation to transformers, scaling laws and alignment. Follow a map of landmark papers, play with interactive simulations, run Python in the browser, ask Claude for analogies and explanations, take notes and pin related papers. Like a reading list, notebook and tutor in one, styled as a cobalt engineering datasheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mute:light-dark(#4a5168,#a3abc4);
+--cob:light-dark(#1240e0,#5b7cff);--cobInk:#ffffff;--zone:light-dark(#eef2ff,#131a33);--line:light-dark(#d3daf0,#28314f);
+--card:light-dark(#ffffff,#0f1426);--hot:light-dark(#e0461b,#ff7a50)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+html{scroll-padding-top:72px}
+h1,h2,h3,.brand{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,5vw,48px)}h2{font-size:24px}h3{font-size:18px}
+a{color:var(--cob)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+.strip{background:var(--cob);color:var(--cobInk);position:sticky;top:0;z-index:5}
+.strip .in{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding:10px 16px}
+.brand{font-size:21px;color:#fff;text-decoration:none;margin-right:auto}
+.strip nav{display:flex;gap:4px}
+.strip nav a{color:#fff;text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:500}
+.strip nav a[aria-current]{background:rgba(255,255,255,.18)}
+#sync{font-size:13px;opacity:.85;width:100%;order:3}
+@media(min-width:700px){#sync{width:auto;order:0}}
+.in{max-width:1240px;margin:0 auto;padding:0 16px}
+main{padding-bottom:64px}
+.zone{background:var(--zone)}
+.hero{padding-block:28px 20px}
+.hero p{max-width:62ch;color:var(--mute);margin:10px 0 0}
+.mapwrap{border:1px solid var(--line);background:var(--card);border-radius:10px;margin-top:18px}
+.map text{font:500 12px Inter,sans-serif;fill:var(--ink)}
+.map .yr{fill:var(--mute);font-size:12px}
+.map .tr{fill:var(--mute);font:600 12px "Space Grotesk",sans-serif}
+.map a:hover rect,.map a:focus rect{stroke:var(--cob);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);padding:10px 12px;border-top:1px solid var(--line)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1.5px solid var(--line)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.panel{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--card)}
+.panel h3{margin-bottom:8px}
+.sec{padding-top:26px}
+.sec>h2{margin-bottom:12px}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 3.5em;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:12px;background:var(--zone);border-radius:6px;overflow:hidden}
+.bar i b{display:block;height:100%;background:var(--cob)}
+.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}
+.row .main{flex:1}
+.row a.t{font-weight:600;color:var(--ink);text-decoration:none}
+.row a.t:hover{color:var(--cob)}
+.meta{font-size:13px;color:var(--mute)}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--zone);color:var(--cob);white-space:nowrap}
+.pill.read{background:var(--cob);color:#fff}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px;min-height:44px;font-weight:500}
+.btn:hover{border-color:var(--cob)}
+.btn.pri{background:var(--cob);border-color:var(--cob);color:#fff}
+.btn.sm{min-height:36px;padding:6px 10px;font-size:14px}
+.btn[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--cob)}
+.btn:disabled{opacity:.5;cursor:default}
+.pin{border:0;background:none;min-width:44px;min-height:44px;font-size:20px;color:var(--mute);border-radius:8px}
+.pin[aria-pressed=true]{color:var(--hot)}
+input[type=text],input[type=search],textarea,select{font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px 12px;min-height:44px;width:100%}
+textarea{resize:vertical}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+input[type=range]{accent-color:var(--cob);width:140px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:8px 12px;min-height:40px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--cob);color:#fff}
+.phead{padding-top:22px}
+.phead .meta{margin:0 0 8px}
+.phead .authors{color:var(--mute);margin:10px 0 14px}
+.tabs{display:flex;gap:2px;margin-top:18px;overflow-x:auto;scrollbar-width:none}
+.tabs a{flex:none;padding:12px 14px;text-decoration:none;color:var(--ink);font-weight:500;border-bottom:3px solid transparent}
+.tabs a[aria-current]{border-color:var(--cob);color:var(--cob)}
+.body{padding-top:22px}
+.analogy{background:var(--zone);border-left:4px solid var(--cob);padding:14px 16px;border-radius:0 10px 10px 0}
+.prose{max-width:72ch}
+.prose p{margin:0 0 12px}
+dl.terms{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:8px 14px;margin:0}
+dl.terms dt{font-weight:600}dl.terms dd{margin:0;color:var(--mute)}
+@media(max-width:600px){dl.terms{grid-template-columns:1fr}dl.terms dd{margin-bottom:6px}}
+canvas{display:block;width:100%;border-radius:8px;background:var(--zone);touch-action:none}
+.simgrid{display:grid;gap:16px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:800px){.simgrid{grid-template-columns:1fr}}
+.readout{font:14px/1.5 ui-monospace,Menlo,monospace;color:var(--mute)}
+.heat{border-collapse:collapse;font-size:13px}
+.heat td,.heat th{width:44px;height:34px;text-align:center;padding:0}
+.heat th{font-weight:500;color:var(--mute);padding:0 6px}
+.heat th.q{text-align:right}
+.heat th.k{height:auto;writing-mode:vertical-rl;transform:rotate(180deg);padding:6px 0}
+.pbars{display:grid;gap:6px}
+.pbars div{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px}
+.pbars i{height:18px;background:var(--zone);border-radius:4px;overflow:hidden}.pbars i b{display:block;height:100%;background:var(--cob)}
+.editor{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:340px;tab-size:4;white-space:pre;overflow:auto}
+.out{background:#0b0f1e;color:#d9e1ff;border-radius:8px;padding:12px;min-height:60px;margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+.chat{display:grid;gap:12px}
+.msg{border-radius:10px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
+.msg.me{background:var(--zone);border-color:transparent}
+.msg h4{margin:8px 0 4px;font-size:16px}.msg p{margin:0 0 8px}.msg ul{margin:0 0 8px;padding-left:20px}
+.msg pre{background:#0b0f1e;color:#d9e1ff;padding:10px;border-radius:6px}
+.msg .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.note-ta{min-height:320px;line-height:1.6}
+.empty{color:var(--mute);border:1px dashed var(--line);border-radius:10px;padding:16px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
+#toast.on{opacity:1}
+.foot{color:var(--mute);font-size:13px;padding:30px 0}
+.sources a{font-size:13px;display:block}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="strip"><div class="in">
+<a class="brand" href="#path">Paper Lab</a>
+<span id="sync">Loading your library…</span>
+<nav><a href="#path">Path</a><a href="#library">Library</a><a href="#notes">Notes</a></nav>
+</div></header>
+<main id="app"><div class="in hero"><h1>Your path into AI research</h1><p>Loading…</p></div></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+/* ---------------- Curated papers ---------------- */
+const TRACKS=["Foundations","Language models","Scaling & alignment","Vision & generative"];
+const P=[
+{id:"backprop",s:"Backprop",t:"Learning representations by back-propagating errors",a:"Rumelhart, Hinton, Williams",y:1986,url:"https://www.nature.com/articles/323533a0",tr:0,lv:1,sim:"mlp",code:"mlp",b:[],
+tldr:"Shows how to train a multi-layer neural network: run the input forward, measure the error, then push the error backwards through each layer with the chain rule to learn how much every weight should change.",
+why:"Every modern model, from image classifiers to GPT, is trained with this exact algorithm. It made 'hidden layers' learnable, which means networks can invent their own internal features.",
+an:"A relay team loses a race. The coach replays the tape backwards: the last runner was 2 seconds slow, and part of that was a bad hand-off from runner three, who was slow partly because of runner two… Each runner gets told exactly how much of the loss was their fault, and adjusts by that much.",
+ideas:["The loss is a function of every weight, so you can take its derivative with respect to each one.","The chain rule lets you reuse the gradient of layer n+1 to compute the gradient of layer n, so the backward pass costs about the same as the forward pass.","Hidden units end up representing useful features nobody programmed in."],
+terms:[["Gradient","The direction and size of the change in loss when you nudge a weight."],["Chain rule","d(f(g(x)))/dx = f′(g(x))·g′(x). Backprop is this rule applied layer by layer."],["Hidden layer","A layer whose values are neither the input nor the output."]]},
+{id:"alexnet",s:"AlexNet",t:"ImageNet Classification with Deep Convolutional Neural Networks",a:"Krizhevsky, Sutskever, Hinton",y:2012,url:"https://papers.nips.cc/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html",tr:0,lv:1,sim:"mlp",code:"mlp",b:["backprop"],
+tldr:"A deep convolutional network trained on GPUs cut the ImageNet error rate far below every hand-engineered system, using ReLU activations, dropout and data augmentation.",
+why:"This is the moment the field switched to deep learning. The recipe of big data, GPUs and a big network trained end to end is still the recipe.",
+an:"Earlier vision systems were like teaching someone to recognise cats with a checklist written by experts (pointy ears? whiskers?). AlexNet is like showing a child a million labelled photos and letting them work out the checklist themselves.",
+ideas:["Convolutions reuse the same small filter across the image, so the network learns edge and texture detectors once and applies them everywhere.","ReLU (max(0,x)) trains much faster than sigmoid or tanh because it does not saturate.","Dropout randomly switches off neurons during training, which stops the network relying on any single one."],
+terms:[["Convolution","Sliding a small learned filter across an image and recording how strongly each patch matches it."],["ReLU","The activation max(0, x)."],["Dropout","Zeroing random activations during training as a regulariser."]]},
+{id:"word2vec",s:"word2vec",t:"Efficient Estimation of Word Representations in Vector Space",a:"Mikolov, Chen, Corrado, Dean",y:2013,arxiv:"1301.3781",tr:1,lv:1,sim:"embed",code:"embed",b:["backprop"],
+tldr:"Trains a shallow network to predict a word from its neighbours (or neighbours from a word). The learned weights are word vectors where similar words sit close together and directions carry meaning.",
+why:"Introduced the idea that meaning can live in geometry. Every language model today starts by turning tokens into learned vectors like these.",
+an:"You can learn a lot about a person from the company they keep. word2vec gives every word coordinates on a map based on which words it hangs out with, so 'Paris' ends up near 'Rome', and the step from 'man' to 'king' matches the step from 'woman' to 'queen'.",
+ideas:["Distributional hypothesis: words in similar contexts have similar meanings.","Two cheap training tasks, CBOW and skip-gram, are enough to learn rich vectors from billions of words.","Vector arithmetic: king − man + woman lands near queen."],
+terms:[["Embedding","A learned vector that represents a discrete thing such as a word."],["Cosine similarity","The angle-based similarity between two vectors, from −1 to 1."],["Skip-gram","Predict the surrounding words given the centre word."]]},
+{id:"dqn",s:"DQN",t:"Playing Atari with Deep Reinforcement Learning",a:"Mnih et al. (DeepMind)",y:2013,arxiv:"1312.5602",tr:0,lv:2,sim:"gd",code:"rl",b:["alexnet"],
+tldr:"A convolutional network learns to play Atari games straight from screen pixels by estimating Q-values, the future reward of each action, trained with Q-learning plus experience replay.",
+why:"Showed deep learning could drive reinforcement learning. The same reward-maximising machinery later shows up in RLHF, which is how chat models are tuned.",
+an:"Learning a video game by trial and error, while keeping a diary of past moments and re-reading random pages of it every night, so you learn from old mistakes and not only from the last thing that happened.",
+ideas:["Q(s,a) estimates total future reward; act by picking the action with the highest Q.","The Bellman update moves Q(s,a) toward reward + γ·max Q(next state).","Experience replay breaks the correlation between consecutive frames and stabilises training."],
+terms:[["Reward","The scalar signal the agent tries to maximise."],["Discount γ","How much future reward counts compared with reward now."],["Policy","The rule mapping states to actions."]]},
+{id:"adam",s:"Adam",t:"Adam: A Method for Stochastic Optimization",a:"Kingma, Ba",y:2014,arxiv:"1412.6980",tr:0,lv:1,sim:"gd",code:"gd",b:["backprop"],
+tldr:"An optimiser that keeps a running average of each weight's gradient (momentum) and of its squared gradient (scale), and divides one by the square root of the other, so every weight gets its own step size.",
+why:"It is the default optimiser in deep learning. Almost every model you will read about is trained with Adam or its variant AdamW.",
+an:"Hiking downhill in fog. Plain gradient descent takes a fixed-size step in the steepest direction. Adam remembers which way it has been heading (momentum) and takes smaller steps on bumpy, jittery ground and bigger ones on smooth, consistent slopes.",
+ideas:["First moment m: an exponential moving average of gradients, which smooths noise.","Second moment v: an average of squared gradients, which sets the per-parameter step size.","Bias correction fixes the fact that m and v start at zero."],
+terms:[["Learning rate","The base step size."],["Momentum","Carrying a fraction of the previous update into the next one."],["Stochastic","Using a random mini-batch rather than all data for each step."]]},
+{id:"bahdanau",s:"Attention",t:"Neural Machine Translation by Jointly Learning to Align and Translate",a:"Bahdanau, Cho, Bengio",y:2014,arxiv:"1409.0473",tr:1,lv:2,sim:"attn",code:"attn",b:["word2vec"],
+tldr:"Instead of squeezing a whole sentence into one fixed vector, the translator looks back at every source word at each output step and takes a weighted average, with weights it learns. That is attention.",
+why:"The birth of attention, the mechanism that the Transformer later turned into the whole model.",
+an:"A translator with the original page open beside them. While writing each word of the translation they glance back at the parts of the source sentence that matter right now, instead of memorising the whole sentence first.",
+ideas:["Encoder states for every source word are kept, not just the last one.","Alignment scores between the decoder state and each encoder state go through a softmax to become weights.","The weighted sum (context vector) feeds the next output word."],
+terms:[["Encoder / decoder","One network reads the input, another writes the output."],["Softmax","Turns scores into positive weights that sum to 1."],["Alignment","Which input words each output word draws on."]]},
+{id:"resnet",s:"ResNet",t:"Deep Residual Learning for Image Recognition",a:"He, Zhang, Ren, Sun",y:2015,arxiv:"1512.03385",tr:0,lv:1,sim:"mlp",code:"residual",b:["alexnet"],
+tldr:"Adds shortcut connections so each block learns a change to its input (output = x + F(x)) rather than a whole new representation. This lets networks of 100+ layers train well.",
+why:"Residual connections are inside every Transformer block. Without them, deep models are very hard to train.",
+an:"Editing a document with tracked changes instead of retyping it from scratch at every review round. Each layer only has to suggest edits, and if it has nothing useful to add it can leave the text alone.",
+ideas:["Very deep plain networks get worse on training data, not just test data: an optimisation problem.","Identity shortcuts give gradients a direct path backwards.","A block can easily learn to do nothing (F = 0), so extra depth rarely hurts."],
+terms:[["Residual","The difference F(x) a block adds to its input."],["Skip connection","A path that bypasses a block and is added back to its output."],["Vanishing gradient","Gradients shrinking toward zero as they pass back through many layers."]]},
+{id:"transformer",s:"Transformer",t:"Attention Is All You Need",a:"Vaswani et al. (Google)",y:2017,arxiv:"1706.03762",tr:1,lv:2,sim:"attn",code:"attn",b:["bahdanau","resnet","adam"],
+tldr:"Drops recurrence entirely and builds a translation model only from self-attention, feed-forward layers, residual connections and layer norm. Every word looks at every other word in parallel.",
+why:"The architecture behind GPT, BERT, Claude, ViT and most of modern AI. If you read one paper closely, make it this one.",
+an:"A meeting where everyone hears everyone at once. Each word writes a question (query), wears a name tag describing itself (key) and holds some information (value). Every word compares its question with every name tag, then collects information mostly from the best matches.",
+ideas:["Scaled dot-product attention: softmax(QKᵀ/√d)·V.","Multi-head attention runs several attention patterns in parallel so different heads can track different relations.","Positional encodings add word order, since attention itself is order-blind.","No recurrence means training parallelises well on GPUs."],
+terms:[["Query, key, value","Three learned projections of each token: what I'm looking for, what I contain, what I pass on."],["Self-attention","Attention where queries, keys and values all come from the same sequence."],["Causal mask","Blocks a token from attending to later tokens (used in GPT-style decoders)."],["Layer norm","Rescales each token's vector to a stable range."]]},
+{id:"rlhf",s:"Pref. RL",t:"Deep Reinforcement Learning from Human Preferences",a:"Christiano, Leike, Brown, Martic, Legg, Amodei",y:2017,arxiv:"1706.03741",tr:2,lv:2,sim:"temp",code:"pref",b:["dqn"],
+tldr:"Instead of writing a reward function, show humans pairs of short clips and ask which is better. Fit a reward model to those choices, then train the agent with RL against the learned reward.",
+why:"The core of RLHF, the method later used to turn language models into helpful assistants.",
+an:"You can't easily write down a formula for a good backflip, but you can easily say which of two attempts looks better. Ask that question enough times and you can reconstruct a scoring rule a coach could use.",
+ideas:["Humans compare pairs, which is easier and more consistent than giving absolute scores.","A Bradley–Terry model turns pairwise preferences into a scalar reward.","Feedback on under 1% of the agent's experience was enough for complex behaviours."],
+terms:[["Reward model","A network trained to predict which outcome a human would prefer."],["Bradley–Terry","P(A beats B) = σ(r_A − r_B)."],["RL","Reinforcement learning: learning by maximising reward."]]},
+{id:"bert",s:"BERT",t:"BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",a:"Devlin, Chang, Lee, Toutanova",y:2018,arxiv:"1810.04805",tr:1,lv:2,sim:"attn",code:"attn",b:["transformer","word2vec"],
+tldr:"Pre-trains a Transformer encoder by hiding 15% of words and predicting them from both sides, then fine-tunes the same model on many tasks with a small extra layer.",
+why:"Made 'pre-train once, fine-tune everywhere' the standard approach in NLP.",
+an:"A fill-in-the-blank workbook. After doing millions of 'The ___ sat on the mat' exercises, the student understands language well enough to learn a new task, like spotting spam, from a handful of examples.",
+ideas:["Masked language modelling lets the model use context on both sides.","Next-sentence prediction was a second pre-training task (later found less useful).","Fine-tuning reuses all pre-trained weights."],
+terms:[["Pre-training","Training on a generic task with lots of unlabelled data."],["Fine-tuning","Continuing training on a smaller labelled dataset for one task."],["Encoder-only","A Transformer without a causal mask, which sees the full input."]]},
+{id:"scaling",s:"Scaling laws",t:"Scaling Laws for Neural Language Models",a:"Kaplan et al. (OpenAI)",y:2020,arxiv:"2001.08361",tr:2,lv:2,sim:"scaling",code:"scaling",b:["transformer"],
+tldr:"Language model loss falls as a smooth power law in model size, data and compute, over many orders of magnitude, while architecture details matter much less.",
+why:"Turned 'make it bigger' into a predictable engineering plan, and set off the race to train ever-larger models.",
+an:"Like a fuel-efficiency chart for engines: once you've measured a few small engines, you can predict how far a much bigger one will go before you build it.",
+ideas:["Loss ∝ N^−α for parameters N, with similar laws for data D and compute C.","Width versus depth barely matters at a fixed parameter count.","Larger models are more sample-efficient: they learn more from each token."],
+terms:[["Power law","y = a·x^−k: a straight line on a log–log plot."],["Compute (FLOPs)","Roughly 6 × parameters × tokens for training a Transformer."],["Loss","Here, cross-entropy on the next token: lower is better."]]},
+{id:"gpt3",s:"GPT-3",t:"Language Models are Few-Shot Learners",a:"Brown et al. (OpenAI)",y:2020,arxiv:"2005.14165",tr:1,lv:2,sim:"temp",code:"temp",b:["transformer","scaling"],
+tldr:"A 175-billion-parameter Transformer trained only to predict the next token can do new tasks from a few examples written in the prompt, with no weight updates.",
+why:"Introduced in-context learning and prompting as a way to use models, and showed that scale unlocks abilities.",
+an:"Hand a well-read person a sheet with three solved examples of a puzzle they've never seen. They spot the pattern and solve the fourth. Nobody retrained their brain; the examples did the work.",
+ideas:["Zero-, one- and few-shot evaluation: the task is described inside the prompt.","Performance on many tasks improves smoothly with scale.","Text is generated one token at a time by sampling from the predicted distribution."],
+terms:[["Token","A chunk of text, often part of a word, that the model reads and writes."],["In-context learning","Learning a task from examples in the prompt alone."],["Temperature","A knob that sharpens or flattens the next-token distribution when sampling."]]},
+{id:"ddpm",s:"DDPM",t:"Denoising Diffusion Probabilistic Models",a:"Ho, Jain, Abbeel",y:2020,arxiv:"2006.11239",tr:3,lv:3,sim:"diffusion",code:"diffusion",b:["resnet"],
+tldr:"Gradually add Gaussian noise to images over many steps until only noise remains, then train a network to undo one step at a time. Generation starts from pure noise and denoises it into an image.",
+why:"The basis of modern image generators. The training objective reduces to 'predict the noise that was added'.",
+an:"Watching a sandcastle wash away wave by wave, then learning to run the film backwards one wave at a time. Once you can undo a single wave, you can build a castle from flat sand.",
+ideas:["Forward process: x_t = √ᾱ_t·x₀ + √(1−ᾱ_t)·ε, so you can jump to any noise level directly.","The network predicts ε, the noise, from x_t and t.","Sampling runs the learned reverse steps from t = T down to 0."],
+terms:[["Noise schedule","How much noise is added at each step (β_t)."],["ᾱ_t","The product of (1 − β) up to step t: how much original signal remains."],["U-Net","The image-to-image network typically used as the denoiser."]]},
+{id:"vit",s:"ViT",t:"An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale",a:"Dosovitskiy et al. (Google)",y:2020,arxiv:"2010.11929",tr:3,lv:2,sim:"attn",code:"attn",b:["transformer","resnet"],
+tldr:"Cut an image into 16×16 patches, treat each patch as a token, and feed the sequence to a plain Transformer. With enough data it matches or beats convolutional networks.",
+why:"Showed one architecture could handle both text and images, which opened the way to multimodal models.",
+an:"Cutting a photo into a grid of tiles and reading them like words in a sentence. Each tile asks the others 'are you part of the same thing as me?'",
+ideas:["Patches are flattened and linearly projected into embeddings.","A learned [CLS] token gathers information for classification.","Transformers have less built-in bias about images than CNNs, so they need more data."],
+terms:[["Patch embedding","A linear projection of a flattened image tile."],["Inductive bias","Assumptions built into an architecture, such as locality in CNNs."],["[CLS] token","An extra token whose final state is used as the summary."]]},
+{id:"clip",s:"CLIP",t:"Learning Transferable Visual Models From Natural Language Supervision",a:"Radford et al. (OpenAI)",y:2021,arxiv:"2103.00020",tr:3,lv:2,sim:"embed",code:"embed",b:["vit","transformer"],
+tldr:"Trains an image encoder and a text encoder together so that matching image–caption pairs land close in a shared vector space. The result can classify images into categories described in plain words.",
+why:"Linked vision and language in one embedding space, which text-to-image models and multimodal assistants build on.",
+an:"A matching game with 400 million photo–caption cards. To win, you learn a shared language in which a photo of a dog and the words 'a photo of a dog' mean the same point.",
+ideas:["Contrastive loss: pull true pairs together, push the other pairs in the batch apart.","Zero-shot classification: embed 'a photo of a {label}' for every label and pick the closest.","Natural language supervision scales better than hand-labelled classes."],
+terms:[["Contrastive learning","Learning by comparing positive pairs against negatives."],["Zero-shot","Doing a task with no task-specific training examples."],["Shared embedding space","Different kinds of data mapped into the same vector space."]]},
+{id:"lora",s:"LoRA",t:"LoRA: Low-Rank Adaptation of Large Language Models",a:"Hu et al. (Microsoft)",y:2021,arxiv:"2106.09685",tr:2,lv:2,sim:"gd",code:"lora",b:["gpt3"],
+tldr:"Freeze the pre-trained weights and learn only a small low-rank update W + B·A for chosen layers. Fine-tuning then needs a tiny fraction of the trainable parameters, with similar quality.",
+why:"Made fine-tuning big models cheap, and it is now the default way people adapt open models.",
+an:"Instead of reprinting a 1,000-page textbook to update it, you clip in a few pages of sticky notes. The book stays the same and the notes carry the change.",
+ideas:["The weight change needed for a new task tends to be low-rank.","Initialise B = 0 so training starts exactly at the pre-trained model.","Adapters can be merged into W after training, so inference costs nothing extra."],
+terms:[["Rank","The number of independent directions a matrix can express."],["Adapter","A small add-on module trained for a task while the base model is frozen."],["Frozen weights","Parameters that are not updated during training."]]},
+{id:"instructgpt",s:"InstructGPT",t:"Training language models to follow instructions with human feedback",a:"Ouyang et al. (OpenAI)",y:2022,arxiv:"2203.02155",tr:2,lv:2,sim:"temp",code:"pref",b:["gpt3","rlhf"],
+tldr:"Fine-tune GPT-3 on human-written demonstrations, train a reward model on human rankings of outputs, then optimise the model against that reward with PPO. A 1.3B model trained this way was preferred to the 175B original.",
+why:"The recipe (SFT, then reward model, then RL) behind the first wave of chat assistants.",
+an:"A gifted student who has read every book but answers questions in strange ways. First you show them model answers, then you grade their attempts, and they practise until their answers match what graders like.",
+ideas:["Step 1: supervised fine-tuning on demonstrations.","Step 2: a reward model learns from human rankings.","Step 3: PPO maximises reward, with a KL penalty that keeps it close to the original model."],
+terms:[["SFT","Supervised fine-tuning on example answers."],["PPO","Proximal Policy Optimization, a stable RL algorithm."],["KL penalty","A cost for drifting too far from a reference model's outputs."]]},
+{id:"cot",s:"Chain of thought",t:"Chain-of-Thought Prompting Elicits Reasoning in Large Language Models",a:"Wei et al. (Google)",y:2022,arxiv:"2201.11903",tr:1,lv:1,sim:"temp",code:"temp",b:["gpt3"],
+tldr:"If the few-shot examples in a prompt show worked reasoning steps before the answer, large models write their own steps and do much better on maths and logic problems.",
+why:"A first look at why letting models 'think out loud' helps, which leads to today's reasoning models.",
+an:"A maths teacher who insists students show their working. Writing intermediate steps gives you somewhere to put partial results instead of doing it all in your head.",
+ideas:["Only the prompt changes; no training.","The benefit appears mainly in large models.","Each generated token is extra computation the model can spend on the problem."],
+terms:[["Prompting","Steering a model through the text you give it."],["Few-shot exemplar","A worked example placed in the prompt."],["Emergent ability","A skill that appears sharply at larger scale."]]},
+{id:"chinchilla",s:"Chinchilla",t:"Training Compute-Optimal Large Language Models",a:"Hoffmann et al. (DeepMind)",y:2022,arxiv:"2203.15556",tr:2,lv:2,sim:"scaling",code:"scaling",b:["scaling","gpt3"],
+tldr:"For a fixed compute budget, model size and training tokens should grow in equal proportion: roughly 20 training tokens per parameter by the paper's main estimates. Most large models of the time were too big and under-trained.",
+why:"Changed how labs spend compute: smaller models trained on far more data.",
+an:"With a fixed budget for a restaurant, there's no point building a 500-seat dining room if you can only afford ingredients for 50 meals. Kitchen and dining room should grow together.",
+ideas:["Fit L(N, D) = E + A/N^α + B/D^β from hundreds of training runs.","Minimise L subject to C ≈ 6·N·D.","Chinchilla (70B params, 1.4T tokens) beat the 280B Gopher with the same compute."],
+terms:[["Compute-optimal","The best loss achievable for a given FLOP budget."],["Irreducible loss E","The loss floor caused by randomness in the text itself."],["Tokens per parameter","Training data size divided by model size."]]},
+{id:"superposition",s:"Superposition",t:"Toy Models of Superposition",a:"Elhage et al. (Anthropic)",y:2022,arxiv:"2209.10652",tr:2,lv:3,sim:"embed",code:"embed",b:["word2vec","transformer"],
+tldr:"Small networks store more features than they have dimensions by packing them into nearly-orthogonal directions, as long as the features are sparse. This explains why single neurons often mean several unrelated things.",
+why:"A foundational idea in mechanistic interpretability, the study of what is going on inside a model.",
+an:"A small closet holding more clothes than it has hooks: you can hang two outfits on one hook if you rarely wear both on the same day. It works until you need both at once, and then they interfere.",
+ideas:["Features are directions in activation space, not necessarily single neurons.","Sparse features can share dimensions with little interference.","Superposition makes neurons polysemantic, so they respond to several unrelated concepts."],
+terms:[["Feature","A property of the input the model represents, such as 'is French'."],["Polysemantic neuron","A neuron that responds to several unrelated features."],["Sparsity","Most features are inactive on any given input."]]},
+{id:"cai",s:"Constitutional AI",t:"Constitutional AI: Harmlessness from AI Feedback",a:"Bai et al. (Anthropic)",y:2022,arxiv:"2212.08073",tr:2,lv:2,sim:"temp",code:"pref",b:["instructgpt"],
+tldr:"Train a harmless assistant using a short list of written principles. The model critiques and revises its own answers, and AI-generated preference labels replace most human harmlessness labels (RLAIF).",
+why:"Showed alignment can be guided by explicit, readable principles and scaled with AI feedback.",
+an:"Instead of a supervisor checking every email you send, you're given a short code of conduct and taught to re-read and fix your own drafts against it, then to judge which of two drafts follows it better.",
+ideas:["Supervised phase: the model critiques and revises its responses using principles.","RL phase: a preference model trained on AI comparisons provides the reward.","The approach reduces the trade-off between harmlessness and helpfulness (fewer evasive refusals)."],
+terms:[["Constitution","The set of natural-language principles used for critique and comparison."],["RLAIF","Reinforcement learning from AI feedback."],["Red teaming","Deliberately probing a model for harmful behaviour."]]}
+];
+const BY={};P.forEach(p=>BY[p.id]=p);
+const SIMS={mlp:"Train a neural network",gd:"Optimiser race",attn:"Self-attention",temp:"Next-token sampling",embed:"Word vectors",diffusion:"Diffusion noise",scaling:"Compute-optimal scaling"};
+
+/* ---------------- Starter code ---------------- */
+const CODE={
+gd:String.raw`import numpy as np
+# The Rosenbrock "banana" valley. Minimum at (1, 1).
+def f(p): x, y = p; return (1 - x)**2 + 5*(y - x**2)**2
+def grad(p):
+    x, y = p
+    return np.array([-2*(1 - x) - 20*x*(y - x**2), 10*(y - x**2)])
+
+def sgd(p, lr=0.01, steps=300):
+    losses = []
+    for _ in range(steps):
+        p = p - lr*grad(p); losses.append(f(p))
+    return p, losses
+
+def adam(p, lr=0.05, steps=300, b1=0.9, b2=0.999, eps=1e-8):
+    m = np.zeros(2); v = np.zeros(2); losses = []
+    for t in range(1, steps + 1):
+        g = grad(p)
+        m = b1*m + (1 - b1)*g          # momentum: average gradient
+        v = b2*v + (1 - b2)*g*g        # scale: average squared gradient
+        mh = m/(1 - b1**t); vh = v/(1 - b2**t)   # bias correction
+        p = p - lr*mh/(np.sqrt(vh) + eps); losses.append(f(p))
+    return p, losses
+
+start = np.array([-1.5, 2.0])
+p1, l1 = sgd(start.copy()); p2, l2 = adam(start.copy())
+print("SGD  ends at", p1.round(3), "loss", round(l1[-1], 5))
+print("Adam ends at", p2.round(3), "loss", round(l2[-1], 5))
+plot(np.log10(np.array(l1) + 1e-9), np.log10(np.array(l2) + 1e-9), labels=["SGD log10 loss", "Adam log10 loss"])
+`,
+mlp:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+# 200 points; class 1 if inside a circle
+X = rng.uniform(-1, 1, (200, 2)); y = ((X**2).sum(1) < 0.4).astype(float)[:, None]
+H = 8                                         # hidden units: try 1, 2, 8
+W1 = rng.normal(0, 1, (2, H)); b1 = np.zeros(H)
+W2 = rng.normal(0, 1, (H, 1)); b2 = np.zeros(1)
+sig = lambda z: 1/(1 + np.exp(-z))
+losses = []
+for step in range(2000):
+    h = np.tanh(X @ W1 + b1); p = sig(h @ W2 + b2)        # forward pass
+    loss = -np.mean(y*np.log(p + 1e-9) + (1 - y)*np.log(1 - p + 1e-9)); losses.append(loss)
+    dz2 = (p - y)/len(X)                                  # backward pass (chain rule)
+    dW2 = h.T @ dz2; db2 = dz2.sum(0)
+    dh = dz2 @ W2.T * (1 - h**2)
+    dW1 = X.T @ dh; db1 = dh.sum(0)
+    for P_, G in ((W1, dW1), (b1, db1), (W2, dW2), (b2, db2)): P_ -= 1.0*G
+acc = ((p > 0.5) == y).mean()
+print(f"final loss {loss:.3f}, accuracy {acc:.0%}")
+plot(losses, labels=["training loss"])
+`,
+attn:String.raw`import numpy as np
+rng = np.random.default_rng(1)
+words = "the cat sat because it was tired".split()
+d = 8
+E = rng.normal(size=(len(words), d))          # token embeddings (random here)
+Wq, Wk, Wv = (rng.normal(size=(d, d))/np.sqrt(d) for _ in range(3))
+Q, K, V = E @ Wq, E @ Wk, E @ Wv
+scores = Q @ K.T / np.sqrt(d)                 # how well each query matches each key
+mask = np.triu(np.ones_like(scores), 1) * -1e9   # causal mask: no peeking ahead
+def softmax(z):
+    z = z - z.max(-1, keepdims=True); e = np.exp(z); return e/e.sum(-1, keepdims=True)
+A = softmax(scores + mask)
+out = A @ V                                   # each word becomes a weighted mix of values
+np.set_printoptions(precision=2, suppress=True)
+print("attention weights (each row sums to 1):"); print(A)
+print("output shape:", out.shape)
+plot(A[words.index("it")], labels=['what "it" attends to (x = word index)'])
+`,
+temp:String.raw`import numpy as np
+tokens = ["Paris", "Lyon", "located", "a", "the", "beautiful", "London", "pizza"]
+logits = np.array([6.0, 3.0, 2.8, 2.5, 2.0, 1.5, 1.0, -1.0])   # "The capital of France is ..."
+def softmax(z, T=1.0):
+    z = z/T; z = z - z.max(); e = np.exp(z); return e/e.sum()
+for T in (0.3, 1.0, 2.0):
+    p = softmax(logits, T)
+    print(f"T={T}: " + ", ".join(f"{t} {q:.2f}" for t, q in zip(tokens, p)))
+rng = np.random.default_rng(0)
+print("10 samples at T=1.5:", " ".join(rng.choice(tokens, size=10, p=softmax(logits, 1.5))))
+plot(softmax(logits, 0.5), softmax(logits, 1.0), softmax(logits, 2.0), labels=["T=0.5", "T=1", "T=2"])
+`,
+embed:String.raw`import numpy as np
+# Hand-made embeddings. Dims: royalty, male(+)/female(-), city, country, french, italian
+V = {"king": [1, 1, 0, 0, 0, 0], "queen": [1, -1, 0, 0, 0, 0], "man": [0, 1, 0, 0, 0, 0],
+     "woman": [0, -1, 0, 0, 0, 0], "paris": [0, 0, 1, 0, 1, 0], "france": [0, 0, 0, 1, 1, 0],
+     "rome": [0, 0, 1, 0, 0, 1], "italy": [0, 0, 0, 1, 0, 1]}
+rng = np.random.default_rng(0)
+V = {k: np.array(v, float) + rng.normal(0, .08, 6) for k, v in V.items()}
+cos = lambda a, b: a @ b/np.linalg.norm(a)/np.linalg.norm(b)
+def analogy(a, b, c):                 # a is to b as c is to ?
+    target = V[b] - V[a] + V[c]
+    return max((w for w in V if w not in (a, b, c)), key=lambda w: cos(V[w], target))
+print("man : king :: woman :", analogy("man", "king", "woman"))
+print("france : paris :: italy :", analogy("france", "paris", "italy"))
+words = list(V); S = np.array([[cos(V[a], V[b]) for b in words] for a in words])
+np.set_printoptions(precision=2, suppress=True); print(words); print(S)
+`,
+diffusion:String.raw`import numpy as np
+T = 1000
+betas = np.linspace(1e-4, 0.02, T)       # DDPM's linear noise schedule
+abar = np.cumprod(1 - betas)             # how much signal survives to step t
+x0 = np.array([1.0, -0.5])               # one "data point"
+rng = np.random.default_rng(0)
+for t in (0, 100, 300, 600, 999):
+    eps = rng.normal(size=2)
+    xt = np.sqrt(abar[t])*x0 + np.sqrt(1 - abar[t])*eps   # jump straight to step t
+    print(f"t={t:4d}  signal kept {np.sqrt(abar[t]):.3f}  x_t = {xt.round(2)}")
+plot(np.sqrt(abar), np.sqrt(1 - abar), labels=["signal scale", "noise scale"])
+`,
+scaling:String.raw`import numpy as np
+# Chinchilla fit (Hoffmann et al. 2022): L(N, D) = E + A/N^a + B/D^b
+E, A, B, a, b = 1.69, 406.4, 410.7, 0.34, 0.28
+L = lambda N, D: E + A/N**a + B/D**b
+C = 1e23                                  # compute budget in FLOPs, C ~ 6*N*D
+Ns = np.logspace(8, 12, 200); Ds = C/(6*Ns)
+losses = L(Ns, Ds); i = losses.argmin()
+print(f"best: {Ns[i]:.2e} params on {Ds[i]:.2e} tokens ({Ds[i]/Ns[i]:.0f} tokens/param), loss {losses[i]:.3f}")
+plot(losses, labels=["loss vs model size (1e8 to 1e12, log-spaced) at fixed compute"])
+`,
+lora:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+d, r = 256, 4
+W = rng.normal(size=(d, d))/np.sqrt(d)                  # frozen pre-trained weight
+dW_true = rng.normal(size=(d, r)) @ rng.normal(size=(r, d))/d   # the ideal update is low-rank
+X = rng.normal(size=(512, d)); Y = X @ (W + dW_true).T
+B = np.zeros((d, r)); A = rng.normal(size=(r, d))/np.sqrt(d)    # LoRA init: B = 0
+losses = []
+for step in range(400):
+    err = X @ (W + B @ A).T - Y
+    losses.append((err**2).mean())
+    G = 2*err.T @ X/err.size                            # dLoss/dW_effective
+    gB, gA = G @ A.T, B.T @ G
+    B -= 50*gB; A -= 50*gA
+print(f"trainable params: {2*d*r:,} vs full fine-tune: {d*d:,} ({2*d*r/d/d:.1%})")
+print(f"loss: start {losses[0]:.4f}, end {losses[-1]:.6f}")
+plot(np.log10(losses), labels=["log10 loss"])
+`,
+residual:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+d, depth = 64, 50
+x = rng.normal(size=d)
+Ws = [rng.normal(size=(d, d))*0.5/np.sqrt(d) for _ in range(depth)]
+plain, res = x.copy(), x.copy(); pn, rn = [], []
+for W in Ws:
+    plain = np.tanh(W @ plain)            # plain deep net: signal shrinks layer by layer
+    res = res + np.tanh(W @ res)          # residual: x + F(x) keeps the signal alive
+    pn.append(np.linalg.norm(plain)); rn.append(np.linalg.norm(res))
+print("signal size after 50 plain layers:   ", f"{pn[-1]:.2e}")
+print("signal size after 50 residual layers:", f"{rn[-1]:.2f}")
+plot(np.log10(pn), np.log10(rn), labels=["plain: log10 size", "residual: log10 size"])
+`,
+rl:String.raw`import numpy as np
+# A corridor of 7 cells; reward +1 for reaching the right end
+n = 7; Q = np.zeros((n, 2)); rng = np.random.default_rng(0)   # actions: 0 = left, 1 = right
+alpha, gamma, eps = 0.5, 0.9, 0.2
+steps_per_episode = []
+for ep in range(200):
+    s, steps = 0, 0
+    while s != n - 1 and steps < 200:
+        explore = rng.random() < eps or Q[s, 0] == Q[s, 1]       # explore, or break ties randomly
+        a = int(rng.integers(2)) if explore else int(Q[s].argmax())
+        s2 = max(0, s - 1) if a == 0 else s + 1
+        r = 1.0 if s2 == n - 1 else 0.0
+        target = r + gamma*Q[s2].max()*(s2 != n - 1)
+        Q[s, a] += alpha*(target - Q[s, a])                    # Bellman update
+        s = s2; steps += 1
+    steps_per_episode.append(steps)
+np.set_printoptions(precision=2, suppress=True)
+print("Q values per state (left, right):"); print(Q)
+plot(steps_per_episode, labels=["steps to reach the goal, per episode"])
+`,
+pref:String.raw`import numpy as np
+rng = np.random.default_rng(0)
+true = np.array([0.0, 1.0, 2.0, 0.5, 3.0])   # hidden quality of 5 answers
+I = rng.integers(0, 5, 600); J = rng.integers(0, 5, 600); keep = I != J; I, J = I[keep], J[keep]
+sig = lambda z: 1/(1 + np.exp(-z))
+Y = (rng.random(len(I)) < sig(true[I] - true[J])).astype(float)   # 1 if a human preferred I
+r = np.zeros(5); losses = []
+for step in range(500):                       # fit a Bradley-Terry reward model
+    p = sig(r[I] - r[J])
+    losses.append(-np.mean(Y*np.log(p) + (1 - Y)*np.log(1 - p)))
+    g = np.bincount(I, p - Y, 5) - np.bincount(J, p - Y, 5)
+    r -= 2.0*g/len(I)
+print("learned reward:", (r - r[0]).round(2)); print("true reward:   ", true)
+plot(losses, labels=["reward model loss"])
+`,
+blank:String.raw`import numpy as np
+# Scratchpad: try an idea from the paper here.
+x = np.linspace(-3, 3, 100)
+print("mean of x^2:", (x**2).mean())
+plot(np.tanh(x), np.maximum(0, x)/3, labels=["tanh", "ReLU / 3"])
+`};
+
+/* ---------------- Helpers ---------------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>/^https:\/\//i.test(u||"")?u:"";
+const cssCache={};let probe;
+const cssv=n=>{const k=n+(document.documentElement.dataset.theme||"")+matchMedia("(prefers-color-scheme: dark)").matches;if(cssCache[k])return cssCache[k];
+  if(!probe){probe=document.createElement("i");probe.style.display="none";document.body.appendChild(probe)}
+  probe.style.color="var("+n+")";return cssCache[k]=getComputedStyle(probe).color||"#1240e0"};
+let toastT;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600)}
+function md(src){
+  let s=esc(src);const blocks=[];
+  s=s.replace(/```[^\n]*\n?([\s\S]*?)(```|$)/g,(m,c)=>{blocks.push(c);return "\u0001"+(blocks.length-1)+"\u0001"});
+  s=s.replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>");
+  const out=[];let list=null,para=[];
+  const flush=()=>{if(para.length){out.push("<p>"+para.join("<br>")+"</p>");para=[]}if(list){out.push("<ul>"+list.join("")+"</ul>");list=null}};
+  for(const line of s.split("\n")){
+    const t=line.trim();
+    if(!t){flush();continue}
+    if(/^\u0001\d+\u0001$/.test(t)){flush();out.push(t);continue}
+    let m;
+    if(m=t.match(/^#{1,4}\s+(.*)/)){flush();out.push("<h4>"+m[1]+"</h4>");continue}
+    if(m=t.match(/^([-*•]|\d+[.)])\s+(.*)/)){if(para.length){out.push("<p>"+para.join("<br>")+"</p>");para=[]}(list=list||[]).push("<li>"+m[2]+"</li>");continue}
+    if(list){out.push("<ul>"+list.join("")+"</ul>");list=null}
+    para.push(t);
+  }
+  flush();
+  return out.join("").replace(/\u0001(\d+)\u0001/g,(m,i)=>"<pre><code>"+blocks[+i]+"</code></pre>");
+}
+const links=p=>{
+  if(p.arxiv)return [["arXiv page","https://arxiv.org/abs/"+p.arxiv],["PDF","https://arxiv.org/pdf/"+p.arxiv],["HTML (phone-friendly)","https://arxiv.org/html/"+p.arxiv]];
+  const u=safeUrl(p.url);return u?[["Open paper",u]]:[];
+};
+
+/* ---------------- State & storage ---------------- */
+const LS="paperlab.v1";
+let U={};               // pid -> {pinned,status,notes,code,custom,ts}
+let ready=false,mode="local",db=null,uid=null,sample=null,canSearch=false;
+const drafts={};        // unsent text: ask box, passage, add box
+const chats={};         // pid -> [{role,content}]
+try{U=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){U={}}
+const allPapers=()=>P.concat(Object.entries(U).filter(([k,v])=>v&&v.custom).map(([k,v])=>({...v.custom,id:k,custom:true})));
+const getP=id=>BY[id]||(U[id]&&U[id].custom?{...U[id].custom,id,custom:true}:null);
+const st=id=>U[id]||{};
+const timers={},chain={};
+function persistLocal(){try{localStorage.setItem(LS,JSON.stringify(U))}catch(e){}}
+function save(id,patch,delay=500){
+  if(!ready){toast("Still loading your library, try again in a moment");return false}
+  U[id]={...(U[id]||{}),...patch,ts:Date.now()};persistLocal();
+  if(mode!=="db")return true;
+  clearTimeout(timers[id]);
+  timers[id]=setTimeout(()=>{
+    const data=JSON.parse(JSON.stringify(U[id]));
+    chain[id]=(chain[id]||Promise.resolve()).then(()=>db.doc("data/users/"+uid+"/"+id).set(data)).then(()=>setSync("Synced across your devices")).catch(e=>{setSync("Sync failed, saved on this device");console.warn(e)});
+  },delay);
+  return true;
+}
+function remove(id){
+  if(!ready)return;delete U[id];persistLocal();
+  if(mode==="db")(chain[id]||Promise.resolve()).then(()=>db.doc("data/users/"+uid+"/"+id).delete()).catch(e=>console.warn(e));
+}
+function setSync(t){$("#sync").textContent=t}
+
+async function initDb(){
+  let done=false;
+  const fallback=setTimeout(()=>{if(!done){done=true;ready=true;mode="local";setSync("Saved on this device only");render()}},10000);
+  try{
+    const [d,u]=await Promise.all([claude.use("db"),claude.use("user")]);
+    if(!d||!u)throw new Error("no db");
+    const id=await u.id();if(!id)throw new Error("no id");
+    db=d;uid=id;
+    db.collection("data/users/"+uid).onSnapshot(snap=>{
+      if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length&&!ready)return;
+      const remote={};snap.docs.forEach(x=>{remote[x.id]=JSON.parse(JSON.stringify(x.data()))});
+      if(!ready){
+        // first answer: carry over anything saved on this device that the cloud lacks
+        const local=U;U=remote;
+        for(const [k,v] of Object.entries(local)){if(!remote[k]||(v.ts||0)>(remote[k].ts||0)){U[k]=v;db.doc("data/users/"+uid+"/"+k).set(JSON.parse(JSON.stringify(v))).catch(()=>{})}}
+      }else{
+        for(const [k,v] of Object.entries(remote)){if(!U[k]||(v.ts||0)>=(U[k].ts||0))U[k]=v}
+        for(const k of Object.keys(U))if(!remote[k]&&!timers[k])delete U[k];
+      }
+      persistLocal();
+      if(!done){done=true;clearTimeout(fallback)}
+      const first=!ready;ready=true;mode="db";setSync("Synced across your devices");
+      softRender(first);
+    },err=>{console.warn(err);if(!done){done=true;clearTimeout(fallback);ready=true;mode="local";setSync("Saved on this device only");render()}});
+  }catch(e){if(!done){done=true;clearTimeout(fallback);ready=true;mode="local";setSync("Saved on this device only");render()}}
+}
+async function initSample(){
+  try{sample=await claude.use("sample");if(sample&&sample.limits){const l=await sample.limits();canSearch=!!(l&&l.webSearch)}}catch(e){sample=null}
+  if(cur.view==="paper"&&(cur.tab==="ask"||cur.tab==="related"))render();
+}
+
+/* ---------------- Routing ---------------- */
+let cur={view:"path"},cleanup=null;
+function parse(){
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(!h||h==="path")return{view:"path"};
+  if(h==="library"||h==="notes")return{view:h};
+  const m=h.match(/^([a-z0-9]+)(?:-([a-z]+))?$/i);
+  if(m&&getP(m[1]))return{view:"paper",id:m[1],tab:m[2]||"overview"};
+  return{view:"path"};
+}
+function render(){
+  if(cleanup){cleanup();cleanup=null}
+  cur=parse();
+  document.querySelectorAll(".strip nav a").forEach(a=>{a.toggleAttribute("aria-current",a.getAttribute("href")==="#"+cur.view)});
+  const app=$("#app");
+  if(cur.view==="path")app.innerHTML=viewPath();
+  else if(cur.view==="library")app.innerHTML=viewLibrary();
+  else if(cur.view==="notes")app.innerHTML=viewNotes();
+  else app.innerHTML=viewPaper(cur.id,cur.tab);
+  after();
+}
+function softRender(first){
+  // keep an in-progress note or code editor untouched
+  const a=document.activeElement;
+  if(!first&&a&&(a.id==="notes-ta"||a.id==="code-ta"||a.id==="askq"||a.id==="passage"||a.id==="addq"||a.id==="libq"))return;
+  if(!first&&cur.view==="paper"&&cur.tab==="code")return;
+  if(!first&&cur.view==="paper"&&cur.tab==="simulate")return;
+  const y=scrollY;render();scrollTo(0,y);
+}
+addEventListener("hashchange",()=>{render();scrollTo(0,0)});
+
+/* ---------------- Views ---------------- */
+const statusLabel={todo:"To read",reading:"Reading",read:"Read"};
+function pillFor(id){const s=st(id).status;return s&&s!=="todo"?`<span class="pill ${s==="read"?"read":""}">${statusLabel[s]}</span>`:""}
+function pinBtn(id){const on=!!st(id).pinned;return `<button class="pin" data-pin="${esc(id)}" aria-pressed="${on}" aria-label="${on?"Unpin":"Pin"}" title="${on?"Unpin":"Pin"}">${on?"★":"☆"}</button>`}
+
+function mapSvg(){
+  const years=[...new Set(P.map(p=>p.y))].sort((a,b)=>a-b);
+  const colW=104,left=150,top=34,nodeW=94,nodeH=30,gap=8;
+  const cells={};P.forEach(p=>{const k=p.tr+"_"+p.y;(cells[k]=cells[k]||[]).push(p)});
+  const rowH=TRACKS.map((_,t)=>Math.max(1,...years.map(y=>(cells[t+"_"+y]||[]).length))*(nodeH+gap)+18);
+  const rowY=[];let acc=top;rowH.forEach((h,i)=>{rowY[i]=acc;acc+=h});
+  const W=left+years.length*colW+10,H=acc+6;const pos={};
+  for(const [k,list] of Object.entries(cells)){
+    const [t,y]=k.split("_").map(Number);const x=left+years.indexOf(y)*colW;
+    list.forEach((p,i)=>{pos[p.id]={x,y:rowY[t]+9+i*(nodeH+gap)}});
+  }
+  const cob=cssv("--cob"),line=cssv("--line"),zone=cssv("--zone"),card=cssv("--card"),ink=cssv("--ink"),hot=cssv("--hot");
+  let s=`<svg class="map" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of papers by year and track; arrows show which papers build on which">`;
+  rowY.forEach((y,i)=>{s+=`<rect x="0" y="${y}" width="${W}" height="${rowH[i]}" fill="${i%2?zone:"transparent"}" opacity=".55"/><text class="tr" x="12" y="${y+24}">${esc(TRACKS[i])}</text>`});
+  years.forEach((y,i)=>{s+=`<text class="yr" x="${left+i*colW+nodeW/2}" y="22" text-anchor="middle">${y}</text>`});
+  P.forEach(p=>p.b.forEach(b=>{const A=pos[b],B=pos[p.id];if(!A||!B)return;
+    const x1=A.x+nodeW,y1=A.y+nodeH/2,x2=B.x,y2=B.y+nodeH/2,mx=(x1+x2)/2;
+    s+=`<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2-4} ${y2}" fill="none" stroke="${line}" stroke-width="1.6"/>`}));
+  P.forEach(p=>{const {x,y}=pos[p.id],sv=st(p.id),status=sv.status||"todo";
+    const fill=status==="read"?cob:status==="reading"?zone:card,stroke=status==="todo"?line:cob,tc=status==="read"?"#fff":ink;
+    s+=`<a href="#${p.id}" aria-label="${esc(p.t)} (${p.y})"><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${status==="reading"?2.5:1.5}"/><text x="${x+nodeW/2}" y="${y+19.5}" text-anchor="middle" style="fill:${tc}">${esc(p.s)}</text>${sv.pinned?`<circle cx="${x+nodeW-3}" cy="${y+3}" r="5" fill="${hot}"/>`:""}</a>`});
+  return s+"</svg>";
+}
+function nextUp(){
+  const order=[...P].sort((a,b)=>a.y-b.y||a.lv-b.lv);
+  const reading=order.filter(p=>st(p.id).status==="reading");
+  const ready_=order.filter(p=>(st(p.id).status||"todo")==="todo"&&p.b.every(b=>st(b).status==="read"));
+  const rest=order.filter(p=>(st(p.id).status||"todo")==="todo"&&!ready_.includes(p));
+  return {reading,next:ready_.concat(rest).slice(0,3)};
+}
+function rowHtml(p,extra=""){
+  return `<li class="row"><div class="main"><a class="t" href="#${esc(p.id)}">${esc(p.t)}</a> ${pillFor(p.id)}<div class="meta">${esc(p.a||"")}${p.y?" · "+esc(p.y):""}${p.custom?" · added by you":""}</div>${extra}</div>${pinBtn(p.id)}</li>`;
+}
+function viewPath(){
+  const read=P.filter(p=>st(p.id).status==="read").length;
+  const {reading,next}=nextUp();
+  const pinned=allPapers().filter(p=>st(p.id).pinned);
+  const tracks=TRACKS.map((t,i)=>{const ps=P.filter(p=>p.tr===i),r=ps.filter(p=>st(p.id).status==="read").length;return `<div class="bar"><span>${esc(t)}</span><i><b style="width:${Math.round(r/ps.length*100)}%"></b></i><span>${r} / ${ps.length}</span></div>`}).join("");
+  return `<div class="zone"><div class="in hero">
+<h1>Your path into AI research</h1>
+<p>${P.length} landmark papers, from backpropagation to Constitutional AI. Each one comes with a plain-English summary, an analogy, a simulation you can play with, Python you can run, a Claude tutor and a notebook. Arrows show which paper builds on which, so start on the left.</p>
+<div class="mapwrap"><div class="scroll">${mapSvg()}</div>
+<div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="border-color:var(--cob);background:var(--zone)"></span>Reading</span><span><span class="sw" style="background:var(--cob);border-color:var(--cob)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span></div></div>
+</div></div>
+<div class="in">
+<section class="sec grid">
+<div class="panel"><h3>${reading.length?"Continue reading":"Start here"}</h3><ul class="list">${(reading.length?reading:next).slice(0,3).map(p=>rowHtml(p,`<div class="meta" style="margin-top:4px">${esc(p.tldr.slice(0,120))}…</div>`)).join("")}</ul>
+${reading.length&&next.length?`<h3 style="margin-top:16px">Up next</h3><ul class="list">${next.slice(0,2).map(p=>rowHtml(p)).join("")}</ul>`:""}</div>
+<div class="panel"><h3>Progress: ${read} of ${P.length} read</h3><div class="bars">${tracks}</div>
+<h3 style="margin-top:18px">Pinned</h3>${pinned.length?`<ul class="list">${pinned.slice(0,6).map(p=>rowHtml(p)).join("")}</ul>`:`<p class="empty">Pin papers with ☆ to keep them here.</p>`}</div>
+<div class="panel"><h3>How to read a paper in three passes</h3>
+<p class="meta" style="font-size:15px;margin:0 0 8px">From S. Keshav's short guide “How to Read a Paper”.</p>
+<ul style="margin:0;padding-left:20px"><li><b>Pass 1, 10 minutes.</b> Title, abstract, introduction, section headings, conclusion. Glance at the figures. Can you say what problem it solves?</li><li><b>Pass 2, an hour.</b> Read the whole thing but skip proofs. Study each figure and its axes. Note terms you don't know and ask the tutor.</li><li><b>Pass 3, as long as it takes.</b> Re-derive the key equation or re-implement the core idea in the Code tab.</li></ul></div>
+</section>
+<p class="foot">Summaries, analogies and starter code are written for learning and simplify the papers; check the paper itself before quoting a claim.</p>
+</div>`;
+}
+let libFilter="all";
+function viewLibrary(){
+  const q=(drafts.libq||"").toLowerCase();
+  const all=allPapers().filter(p=>{
+    const s=st(p.id);
+    if(libFilter==="pinned"&&!s.pinned)return false;
+    if(libFilter!=="all"&&libFilter!=="pinned"&&(s.status||"todo")!==libFilter)return false;
+    return !q||(p.t+" "+(p.a||"")+" "+(p.tldr||"")+" "+(p.s||"")).toLowerCase().includes(q);
+  });
+  const groups=TRACKS.map((t,i)=>[t,all.filter(p=>!p.custom&&p.tr===i)]).concat([["Added by you",all.filter(p=>p.custom)]]).filter(g=>g[1].length);
+  const f=[["all","All"],["pinned","Pinned"],["todo","To read"],["reading","Reading"],["read","Read"]];
+  return `<div class="zone"><div class="in hero">
+<h1>Library</h1>
+<p>The curated path plus anything you add. Paste an arXiv link, an arXiv ID or a paper title and Claude fills in the details.</p>
+<form id="addform" class="controls" style="margin-top:16px;max-width:760px"><input id="addq" type="text" placeholder="e.g. 2305.18290 or “Direct Preference Optimization”" value="${esc(drafts.addq||"")}" style="flex:1 1 260px" aria-label="Paper to add"><button class="btn pri" id="addbtn">Add paper</button></form>
+<p id="addmsg" class="meta"></p>
+</div></div>
+<div class="in sec">
+<div class="controls" style="margin-bottom:14px"><input id="libq" type="search" placeholder="Search titles, authors, summaries" value="${esc(drafts.libq||"")}" style="flex:1 1 220px;max-width:420px" aria-label="Search library">
+<div class="seg" role="group" aria-label="Filter">${f.map(([k,l])=>`<button data-filter="${k}" aria-pressed="${libFilter===k}">${l}</button>`).join("")}</div></div>
+${groups.length?groups.map(([t,ps])=>`<h2 style="margin:22px 0 10px">${esc(t)}</h2><ul class="list">${ps.map(p=>rowHtml(p,p.tldr?`<div class="meta" style="margin-top:4px">${esc(p.tldr.length>150?p.tldr.slice(0,150)+"…":p.tldr)}</div>`:"")).join("")}</ul>`).join(""):`<p class="empty">Nothing matches.</p>`}
+</div>`;
+}
+function viewNotes(){
+  const q=(drafts.noteq||"").toLowerCase();
+  const items=allPapers().filter(p=>(st(p.id).notes||"").trim()).filter(p=>!q||(p.t+" "+st(p.id).notes).toLowerCase().includes(q)).sort((a,b)=>(st(b.id).ts||0)-(st(a.id).ts||0));
+  return `<div class="zone"><div class="in hero"><h1>Notes</h1><p>Everything you've written, newest first. Notes save as you type${mode==="db"?" and sync to every device you open Paper Lab on":""}.</p>
+<input id="noteq" type="search" placeholder="Search your notes" value="${esc(drafts.noteq||"")}" style="max-width:420px;margin-top:16px" aria-label="Search notes"></div></div>
+<div class="in sec">${items.length?`<ul class="list">${items.map(p=>`<li class="row"><div class="main"><a class="t" href="#${esc(p.id)}-notes">${esc(p.t)}</a><div class="meta">${st(p.id).ts?"Edited "+new Date(st(p.id).ts).toLocaleString():""}</div><div style="white-space:pre-wrap;margin-top:8px;max-height:9.5em;overflow:hidden">${esc(st(p.id).notes)}</div></div></li>`).join("")}</ul>`:`<p class="empty">${q?"No notes match.":"No notes yet. Open a paper and use its Notes tab, or save a tutor answer to your notes."}</p>`}</div>`;
+}
+const TABS=[["overview","Overview"],["simulate","Simulate"],["code","Code"],["ask","Ask Claude"],["notes","Notes"],["related","Related"]];
+function viewPaper(id,tab){
+  const p=getP(id),s=st(id),status=s.status||"todo";
+  const L=links(p);
+  return `<div class="zone"><div class="in phead">
+<p class="meta">${p.custom?"Added by you":esc(TRACKS[p.tr])}${p.y?" · "+esc(p.y):""}${p.lv?" · "+["","Gentle","Medium","Dense"][p.lv]+" read":""}</p>
+<h1>${esc(p.t)}</h1>
+<p class="authors">${esc(p.a||"")}</p>
+<div class="controls"><div class="seg" role="group" aria-label="Reading status">${["todo","reading","read"].map(k=>`<button data-status="${k}" aria-pressed="${status===k}">${statusLabel[k]}</button>`).join("")}</div>${pinBtn(id)}
+${L.map(([l,u])=>`<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}
+${p.custom?`<button class="btn sm" id="delpaper">Remove</button>`:""}</div>
+<nav class="tabs" aria-label="Paper sections">${TABS.map(([k,l])=>`<a href="#${esc(id)}${k==="overview"?"":"-"+k}" ${k===tab?'aria-current="page"':""}>${l}</a>`).join("")}</nav>
+</div></div>
+<div class="in body" id="tabbody">${tabHtml(p,tab)}</div>`;
+}
+function tabHtml(p,tab){
+  if(tab==="overview")return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">
+<div class="prose"><h2 style="margin-bottom:10px">In one paragraph</h2><p>${esc(p.tldr||"No summary yet. Ask Claude for one in the Ask Claude tab.")}</p>
+${p.why?`<h3 style="margin:18px 0 6px">Why it matters</h3><p>${esc(p.why)}</p>`:""}
+${p.ideas&&p.ideas.length?`<h3 style="margin:18px 0 6px">Key ideas</h3><ul>${p.ideas.map(i=>`<li>${esc(i)}</li>`).join("")}</ul>`:""}</div>
+<div>${p.an?`<div class="analogy"><h3 style="margin-bottom:6px">The analogy</h3><p style="margin:0">${esc(p.an)}</p></div>`:""}
+${p.terms&&p.terms.length?`<h3 style="margin:20px 0 10px">Terms you'll meet</h3><dl class="terms">${p.terms.map(([t,d])=>`<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl>`:""}
+<div class="controls" style="margin-top:20px"><a class="btn pri" href="#${esc(p.id)}-simulate">Play with it</a><a class="btn" href="#${esc(p.id)}-ask">Ask for another analogy</a></div></div></div>`;
+  if(tab==="simulate"){const k=simChoice[p.id]||p.sim||"mlp";return `<div class="controls" style="margin-bottom:14px"><label for="simsel">Simulation</label><select id="simsel" style="width:auto">${Object.entries(SIMS).map(([v,l])=>`<option value="${v}" ${v===k?"selected":""}>${l}</option>`).join("")}</select></div><div id="sim"></div>`}
+  if(tab==="code"){const code=st(p.id).code??CODE[p.code||"blank"];return `<div class="simgrid"><div><textarea id="code-ta" class="editor" spellcheck="false" aria-label="Python code">${esc(code)}</textarea>
+<div class="controls" style="margin-top:10px"><button class="btn pri" id="run">Run Python</button><button class="btn" id="resetcode">Reset to starter</button><span class="meta" id="pystat">Python runs in your browser (first run downloads about 10 MB).</span></div></div>
+<div><h3 style="margin-bottom:8px">Output</h3><pre class="out" id="pyout">Press Run.</pre><canvas id="pyplot" height="220" style="margin-top:12px" aria-label="Plot output"></canvas><p class="meta">Call <code>plot(series1, series2, labels=[...])</code> to draw lines here. Your edits are saved with this paper.</p></div></div>`}
+  if(tab==="ask")return askHtml(p);
+  if(tab==="notes")return `<div style="max-width:860px"><textarea id="notes-ta" class="note-ta" placeholder="${ready?"Questions, summaries in your own words, equations to re-derive…":"Loading your notes…"}" ${ready?"":"disabled"} aria-label="Notes">${esc(st(p.id).notes||"")}</textarea><p class="meta" id="notestat">${mode==="db"?"Saves as you type and syncs to your other devices.":"Saves as you type on this device."}</p></div>`;
+  if(tab==="related")return relatedHtml(p);
+  return "";
+}
+const MODES=[["Explain it with an everyday analogy, then say where the analogy breaks down.","New analogy"],["Explain the core idea step by step for someone with a CS degree but no ML background. Define every term you use.","Explain simply"],["Walk through the key equation or algorithm in this paper, symbol by symbol, with a tiny numeric example.","Key equation"],["Ask me 4 short questions, one at a time is not needed: list them, to check I understood this paper. Put the answers at the end under 'Answers'.","Quiz me"],["What are the main limitations or criticisms of this paper, and what later work addressed them?","Limitations"],["What should I read before and after this paper, and why? Give real paper titles with years.","What next"]];
+function askHtml(p){
+  if(!sample)return `<p class="empty">The Claude tutor works when Paper Lab is open in Claude (web or mobile app). Everything else on this page works without it.</p>`;
+  const c=chats[p.id]||[];
+  return `<div style="max-width:860px"><div class="chips" style="margin-bottom:14px">${MODES.map(([q,l],i)=>`<button class="btn sm" data-mode="${i}">${l}</button>`).join("")}</div>
+<div class="chat" id="chat">${c.map((m,i)=>msgHtml(m,i)).join("")||`<p class="empty">Ask anything about this paper, or paste a confusing passage below and ask what it means.</p>`}</div>
+<form id="askform" style="display:grid;gap:8px;margin-top:14px">
+<textarea id="passage" rows="3" placeholder="Optional: paste a passage, equation or figure caption from the paper">${esc(drafts["passage_"+p.id]||"")}</textarea>
+<div class="controls"><input id="askq" type="text" placeholder="Your question" value="${esc(drafts["askq_"+p.id]||"")}" style="flex:1 1 240px" aria-label="Your question"><button class="btn pri" id="asksend">Ask</button>${c.length?`<button class="btn" type="button" id="askclear">New conversation</button>`:""}</div></form></div>`;
+}
+function msgHtml(m,i){
+  if(m.role==="user")return `<div class="msg me">${esc(m.show||m.content)}</div>`;
+  return `<div class="msg" data-i="${i}"><div class="mdbody">${md(m.content)}</div><div class="acts"><button class="btn sm" data-savemsg="${i}">Save to notes</button></div></div>`;
+}
+function relatedHtml(p){
+  const built=(p.b||[]).map(getP).filter(Boolean);
+  const led=P.filter(q=>q.b.includes(p.id));
+  const found=(st(p.id).found||[]);
+  const sec=(t,ps)=>ps.length?`<h3 style="margin:18px 0 8px">${t}</h3><ul class="list">${ps.map(q=>rowHtml(q)).join("")}</ul>`:"";
+  return `<div style="max-width:900px">${sec("Builds on",built)}${sec("Led to",led)}
+<h3 style="margin:22px 0 8px">Find more with Claude</h3>
+${sample?`<p class="meta" style="margin:0 0 10px">${canSearch?"Claude searches the web for related papers.":"Claude suggests from memory; check each link."} Pin one to add it to your library.</p><button class="btn pri" id="findrel">Find related papers</button>`:`<p class="empty">Open Paper Lab in Claude to search for related papers.</p>`}
+<div id="relout" style="margin-top:12px">${found.length?foundHtml(p,found):""}</div></div>`;
+}
+function foundHtml(p,found){
+  return `<ul class="list">${found.map((f,i)=>{const u=safeUrl(f.url);const added=Object.values(U).some(v=>v&&v.custom&&v.custom.t===f.title);
+  return `<li class="row"><div class="main">${u?`<a class="t" href="${esc(u)}" target="_blank" rel="noopener">${esc(f.title)}</a>`:`<span class="t" style="font-weight:600">${esc(f.title)}</span>`}<div class="meta">${esc(f.year||"")}${f.relation?" · "+esc(f.relation):""}</div><div style="margin-top:4px;font-size:15px">${esc(f.why||"")}</div></div><button class="btn sm" data-addfound="${i}" ${added?"disabled":""}>${added?"Pinned":"Pin"}</button></li>`}).join("")}</ul>`;
+}
+
+/* ---------------- Wiring after render ---------------- */
+const simChoice={};
+function after(){
+  const app=$("#app");
+  app.querySelectorAll("[data-pin]").forEach(b=>b.onclick=e=>{e.preventDefault();const id=b.dataset.pin;if(save(id,{pinned:!st(id).pinned},0)){toast(st(id).pinned?"Pinned":"Unpinned");softRender(true)}});
+  if(cur.view==="library"){
+    app.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{libFilter=b.dataset.filter;render()});
+    const q=$("#libq");q.oninput=()=>{drafts.libq=q.value;const pos=q.selectionStart;render();const n=$("#libq");n.focus();n.setSelectionRange(pos,pos)};
+    $("#addq").oninput=e=>drafts.addq=e.target.value;
+    $("#addform").onsubmit=e=>{e.preventDefault();addPaper()};
+  }
+  if(cur.view==="notes"){const q=$("#noteq");q.oninput=()=>{drafts.noteq=q.value;const pos=q.selectionStart;render();const n=$("#noteq");n.focus();n.setSelectionRange(pos,pos)}}
+  if(cur.view!=="paper")return;
+  const p=getP(cur.id);
+  app.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>{if(save(p.id,{status:b.dataset.status},0)){app.querySelectorAll("[data-status]").forEach(x=>x.setAttribute("aria-pressed",x===b));toast("Marked "+statusLabel[b.dataset.status].toLowerCase())}});
+  const del=$("#delpaper");if(del)del.onclick=()=>{if(del.dataset.sure){remove(p.id);location.hash="library"}else{del.dataset.sure=1;del.textContent="Tap again to remove"}};
+  if(cur.tab==="simulate"){const sel=$("#simsel");const mount=()=>{if(cleanup)cleanup();cleanup=SIM[sel.value]($("#sim"))};sel.onchange=()=>{simChoice[p.id]=sel.value;mount()};mount()}
+  if(cur.tab==="code")wireCode(p);
+  if(cur.tab==="notes"){const ta=$("#notes-ta"),stat=$("#notestat");ta.oninput=()=>{save(p.id,{notes:ta.value},800);stat.textContent="Saving…";clearTimeout(ta._t);ta._t=setTimeout(()=>stat.textContent=mode==="db"?"Saved and synced.":"Saved on this device.",1300)}}
+  if(cur.tab==="ask"&&sample)wireAsk(p);
+  if(cur.tab==="related"){const b=$("#findrel");if(b)b.onclick=()=>findRelated(p,b);wireFound(p)}
+}
+
+/* ---------------- Claude: tutor ---------------- */
+function context(p){
+  const notes=(st(p.id).notes||"").slice(0,2000);
+  return `You are a patient, precise tutor helping a reader who has a computer science degree and is new to AI research read papers. Be concrete, use small examples, keep answers under about 350 words unless asked for more, and use short headings or bullet lists where they help. Use plain text with **bold** and \`code\` only; write equations in plain text. If you are not sure about a detail of the paper, say so.
+
+Paper: "${p.t}"${p.a?` by ${p.a}`:""}${p.y?` (${p.y})`:""}${p.arxiv?`, arXiv ${p.arxiv}`:""}.
+Summary: ${p.tldr||"(none yet)"}
+${notes?`The reader's notes so far:\n${notes}\n`:""}`;
+}
+let askAbort=null;
+function wireAsk(p){
+  const form=$("#askform"),q=$("#askq"),pa=$("#passage");
+  q.oninput=()=>drafts["askq_"+p.id]=q.value;pa.oninput=()=>drafts["passage_"+p.id]=pa.value;
+  form.onsubmit=e=>{e.preventDefault();const text=q.value.trim(),pass=pa.value.trim();if(!text&&!pass)return;
+    const full=(pass?`Passage from the paper:\n"""${pass}"""\n\n`:"")+(text||"What does this passage mean? Explain it simply, then with an analogy.");
+    ask(p,full,(pass?"[passage] ":"")+(text||"What does this passage mean?"));q.value="";pa.value="";drafts["askq_"+p.id]="";drafts["passage_"+p.id]=""};
+  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{const [q_,l]=MODES[+b.dataset.mode];ask(p,q_,l)});
+  const c=$("#askclear");if(c)c.onclick=()=>{chats[p.id]=[];render()};
+  wireSaveMsg(p);
+}
+function wireSaveMsg(p){
+  document.querySelectorAll("[data-savemsg]").forEach(b=>b.onclick=()=>{
+    const m=(chats[p.id]||[])[+b.dataset.savemsg];if(!m)return;
+    const prev=(st(p.id).notes||"").trimEnd();
+    const add=`--- From the tutor, ${new Date().toLocaleDateString()} ---\n${m.content.trim()}\n`;
+    if(save(p.id,{notes:(prev?prev+"\n\n":"")+add},0)){b.textContent="Saved";b.disabled=true;toast("Added to this paper's notes")}
+  });
+}
+async function ask(p,question,show){
+  if(askAbort)askAbort.abort();
+  const c=chats[p.id]=chats[p.id]||[];
+  c.push({role:"user",content:question,show});
+  const msgs=c.map((m,i)=>({role:m.role,content:i===0?context(p)+"\nQuestion: "+m.content:m.content}));
+  const chat=$("#chat");if(c.length===1)chat.innerHTML="";
+  chat.insertAdjacentHTML("beforeend",`<div class="msg me">${esc(show)}</div><div class="msg" id="pending"><div class="mdbody">Thinking…</div></div>`);
+  const pend=$("#pending .mdbody");pend.scrollIntoView({block:"nearest",behavior:"smooth"});
+  const send=$("#asksend");if(send)send.disabled=true;
+  askAbort=new AbortController();
+  try{
+    const r=await sample(msgs,{cache:false,modelTier:"default",signal:askAbort.signal,onText:({text})=>{if(text&&pend.isConnected)pend.innerHTML=md(text)}});
+    c.push({role:"assistant",content:r.text||""});
+  }catch(e){
+    c.pop();
+    const msg=e&&e.code==="rate_limited"?"Claude is busy right now. Wait a minute and try again.":e&&e.code==="not_granted"?"Claude access wasn't allowed for this page.":e&&e.name==="AbortError"?"Stopped.":"Something went wrong asking Claude. Try again.";
+    if(pend.isConnected)pend.textContent=msg;
+    if(send)send.disabled=false;return;
+  }
+  if(cur.view==="paper"&&cur.id===p.id&&cur.tab==="ask"){const y=scrollY;render();scrollTo(0,y)}
+}
+
+/* ---------------- Claude: related papers & add paper ---------------- */
+async function findRelated(p,btn){
+  btn.disabled=true;btn.textContent="Searching…";
+  const known=allPapers().map(x=>x.t).join("; ");
+  try{
+    const v=await sample.json(`Find 6 real research papers closely related to "${p.t}"${p.y?` (${p.y})`:""} that a newcomer to AI research should read next: a mix of prerequisites, direct follow-ups and accessible surveys or blog-style explainers from the authors. Skip these, which the reader already has: ${known}.
+Return JSON only: an array of objects with keys "title" (exact paper title), "year" (number), "url" (https link to arXiv abs page or official page), "relation" (one of "prerequisite", "follow-up", "alternative", "survey"), "why" (one sentence on why it is worth reading after this paper).`,{webSearch:canSearch,modelTier:"default"});
+    const arr=(Array.isArray(v)?v:(v&&v.papers)||[]).filter(x=>x&&typeof x.title==="string").slice(0,8).map(x=>({title:String(x.title).slice(0,300),year:Number(x.year)||"",url:safeUrl(String(x.url||"")),relation:String(x.relation||"").slice(0,30),why:String(x.why||"").slice(0,400)}));
+    save(p.id,{found:arr},0);
+    $("#relout").innerHTML=arr.length?foundHtml(p,arr):`<p class="empty">No results. Try again.</p>`;wireFound(p);
+  }catch(e){$("#relout").innerHTML=`<p class="empty">${e&&e.code==="rate_limited"?"Claude is busy, try again in a minute.":"Couldn't fetch related papers. Try again."}</p>`}
+  btn.disabled=false;btn.textContent="Find related papers";
+}
+function arxivOf(u){const m=String(u||"").match(/(\d{4}\.\d{4,5})/);return m?m[1]:""}
+function newId(){return "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function wireFound(p){
+  document.querySelectorAll("[data-addfound]").forEach(b=>b.onclick=()=>{
+    const f=(st(p.id).found||[])[+b.dataset.addfound];if(!f)return;
+    const id=newId(),ax=arxivOf(f.url);
+    if(save(id,{pinned:true,status:"todo",custom:{t:f.title,y:f.year,url:f.url,arxiv:ax,tldr:f.why,a:"",b:[p.id],from:p.id}},0)){b.textContent="Pinned";b.disabled=true;toast("Pinned and added to your library")}
+  });
+}
+async function addPaper(){
+  const inp=$("#addq"),msg=$("#addmsg"),btn=$("#addbtn"),q=inp.value.trim();if(!q)return;
+  if(!ready){toast("Still loading your library");return}
+  const ax=arxivOf(q);
+  if(!sample){
+    if(!ax){msg.textContent="Without Claude, paste an arXiv link or ID (like 1706.03762).";return}
+    const id=newId();save(id,{pinned:true,status:"todo",custom:{t:"arXiv "+ax,arxiv:ax,url:"https://arxiv.org/abs/"+ax,y:"",a:"",tldr:""}},0);drafts.addq="";location.hash=id;return;
+  }
+  btn.disabled=true;msg.textContent=canSearch?"Claude is looking it up…":"Claude is filling in details from memory…";
+  try{
+    const v=await sample.json(`Identify this research paper: ${JSON.stringify(q)}. ${ax?`It is arXiv ${ax}.`:""}
+Return JSON only with keys: "title", "authors" (short, e.g. "Rafailov et al."), "year" (number), "arxiv" (ID like 2305.18290, or ""), "url" (https link to the paper), "tldr" (3 plain sentences for a CS graduate new to ML), "why" (2 sentences on why it matters), "analogy" (an everyday analogy for the core idea, 2-3 sentences), "ideas" (array of 3 short key ideas), "terms" (array of 3 [term, one-line definition] pairs). If you cannot identify a real paper, return {"error":"not found"}.`,{webSearch:canSearch,modelTier:"default"});
+    if(!v||v.error||!v.title)throw {code:"nf"};
+    const S=(x,n)=>String(x??"").slice(0,n);
+    const arx=arxivOf(v.arxiv)||ax;
+    const custom={t:S(v.title,300),a:S(v.authors,200),y:Number(v.year)||"",arxiv:arx,url:safeUrl(S(v.url,500))||(arx?"https://arxiv.org/abs/"+arx:""),tldr:S(v.tldr,1200),why:S(v.why,800),an:S(v.analogy,900),
+      ideas:Array.isArray(v.ideas)?v.ideas.slice(0,5).map(x=>S(x,300)):[],terms:Array.isArray(v.terms)?v.terms.slice(0,5).filter(Array.isArray).map(x=>[S(x[0],80),S(x[1],300)]):[],b:[]};
+    const id=newId();save(id,{pinned:true,status:"todo",custom},0);drafts.addq="";location.hash=id;
+  }catch(e){msg.textContent=e&&e.code==="nf"?"Couldn't identify that paper. Try the exact title or an arXiv link.":e&&e.code==="rate_limited"?"Claude is busy, try again in a minute.":"Something went wrong. Try again."}
+  btn.disabled=false;
+}
+
+/* ---------------- Python (Pyodide) ---------------- */
+let py=null,pyLoading=null;
+const PYV="0.26.4";
+function loadPy(stat){
+  if(py)return Promise.resolve(py);
+  if(pyLoading)return pyLoading;
+  pyLoading=new Promise((res,rej)=>{
+    stat.textContent="Downloading Python…";
+    const s=document.createElement("script");s.src=`https://cdn.jsdelivr.net/pyodide/v${PYV}/full/pyodide.js`;
+    s.onload=async()=>{try{
+      const pyo=await loadPyodide({indexURL:`https://cdn.jsdelivr.net/pyodide/v${PYV}/full/`});
+      stat.textContent="Loading numpy…";await pyo.loadPackage("numpy");
+      window.lab_plot=(series,labels)=>drawPlot(series.toJs?series.toJs():series,labels&&labels.toJs?labels.toJs():labels||[]);
+      await pyo.runPythonAsync(`from js import lab_plot\nfrom pyodide.ffi import to_js\ndef plot(*series, labels=None):\n    s=[[float(v) for v in list(x)] for x in series]\n    lab_plot(to_js(s), to_js(list(labels or [])))\n`);
+      py=pyo;res(py)}catch(e){pyLoading=null;rej(e)}};
+    s.onerror=()=>{pyLoading=null;rej(new Error("Couldn't download Python"))};
+    document.head.appendChild(s);
+  });
+  return pyLoading;
+}
+let lastPlot=null;
+function drawPlot(series,labels){
+  lastPlot=[series,labels];const cv=$("#pyplot");if(!cv)return;
+  const w=cv.clientWidth,h=220,dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+  const all=series.flat().filter(Number.isFinite);if(!all.length)return;
+  let lo=Math.min(...all),hi=Math.max(...all);if(hi===lo){hi+=1;lo-=1}
+  const n=Math.max(...series.map(s=>s.length)),L=44,R=10,T=10+16*Math.ceil(series.length/2),B=22;
+  const X=i=>L+(n<=1?0:i/(n-1))*(w-L-R),Y=v=>T+(1-(v-lo)/(hi-lo))*(h-T-B);
+  const ink=cssv("--mute"),cols=[cssv("--cob"),cssv("--hot"),"#0f9d8a","#9b51e0"];
+  g.strokeStyle=cssv("--line");g.fillStyle=ink;g.font="12px Inter,sans-serif";g.lineWidth=1;
+  [lo,(lo+hi)/2,hi].forEach(v=>{g.beginPath();g.moveTo(L,Y(v));g.lineTo(w-R,Y(v));g.stroke();g.fillText(fmt(v),4,Y(v)+4)});
+  g.fillText("0",L,h-6);g.fillText(String(n-1),w-R-g.measureText(String(n-1)).width,h-6);
+  series.forEach((s,k)=>{g.strokeStyle=cols[k%4];g.lineWidth=2;g.beginPath();s.forEach((v,i)=>{if(!Number.isFinite(v))return;i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v))});g.stroke();
+    if(labels[k]){const lx=L+(k%2)*(w-L)/2,ly=14+16*Math.floor(k/2);g.fillStyle=cols[k%4];g.fillRect(lx,ly-8,10,3);g.fillStyle=ink;g.fillText(String(labels[k]).slice(0,48),lx+14,ly-3)}});
+}
+const fmt=v=>Math.abs(v)>=1e4||(Math.abs(v)<1e-2&&v!==0)?v.toExponential(1):(+v.toFixed(3)).toString();
+function wireCode(p){
+  const ta=$("#code-ta"),out=$("#pyout"),stat=$("#pystat"),run=$("#run");
+  ta.addEventListener("keydown",e=>{if(e.key==="Tab"&&!e.shiftKey){e.preventDefault();const s=ta.selectionStart;ta.setRangeText("    ",s,ta.selectionEnd,"end");ta.dispatchEvent(new Event("input"))}else if((e.metaKey||e.ctrlKey)&&e.key==="Enter"){e.preventDefault();run.click()}});
+  ta.oninput=()=>save(p.id,{code:ta.value},1200);
+  $("#resetcode").onclick=()=>{ta.value=CODE[p.code||"blank"];save(p.id,{code:ta.value},0);toast("Starter code restored")};
+  run.onclick=async()=>{
+    run.disabled=true;out.textContent="";
+    try{
+      const pyo=await loadPy(stat);stat.textContent="Running…  (Ctrl/⌘+Enter runs too)";
+      let buf="";pyo.setStdout({batched:s=>{buf+=s+"\n";out.textContent=buf}});pyo.setStderr({batched:s=>{buf+=s+"\n";out.textContent=buf}});
+      const cv=$("#pyplot");cv.getContext("2d").clearRect(0,0,cv.width,cv.height);lastPlot=null;
+      await new Promise(r=>setTimeout(r,20));
+      const t0=performance.now();await pyo.runPythonAsync(ta.value);
+      if(!buf)out.textContent="(no output)";stat.textContent=`Finished in ${((performance.now()-t0)/1000).toFixed(2)} s.`;
+    }catch(e){out.textContent+=(out.textContent?"\n":"")+String(e.message||e).split("\n").slice(-8).join("\n");stat.textContent="Error. The last lines of the traceback are shown."}
+    run.disabled=false;
+  };
+  if(lastPlot&&false)drawPlot(...lastPlot);
+}
+
+/* ---------------- Simulations ---------------- */
+function sizeCanvas(cv,h){const w=cv.clientWidth||600,d=devicePixelRatio||1;cv.width=w*d;cv.height=h*d;cv.style.height=h+"px";const g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);return [g,w,h]}
+function loop(step){let id,on=true;const f=()=>{if(!on)return;step();id=requestAnimationFrame(f)};id=requestAnimationFrame(f);return()=>{on=false;cancelAnimationFrame(id)}}
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function rgb(h){const m=String(h).match(/rgba?\(([^)]+)\)/);if(m)return m[1].split(/[ ,]+/).slice(0,3).map(Number);h=h.replace("#","");if(h.length===3)h=h.split("").map(c=>c+c).join("");const n=parseInt(h,16);return [n>>16&255,n>>8&255,n&255]}
+function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
+
+const SIM={};
+/* Optimiser race on the Rosenbrock valley */
+SIM.gd=el=>{
+  el.innerHTML=`<div class="simgrid"><div><canvas id="gdc" aria-label="Loss surface; tap to choose a starting point"></canvas></div><div>
+<h3>Optimiser race</h3><p class="meta" style="font-size:15px">A banana-shaped valley with its lowest point at the cross. Tap the map to choose a start, then watch three optimisers race down. Plain gradient descent zig-zags across the steep walls; momentum and Adam follow the valley floor.</p>
+<div class="controls" style="margin:10px 0"><label>Learning rate <input type="range" id="gdlr" min="-3" max="-0.7" step="0.05" value="-2"></label><span class="readout" id="gdlrv"></span></div>
+<div class="controls"><button class="btn pri" id="gdgo">Run</button><button class="btn" id="gdreset">Reset</button></div>
+<div class="readout" id="gdout" style="margin-top:12px"></div></div></div>`;
+  const cv=el.querySelector("#gdc");let [g,w,h]=sizeCanvas(cv,360);
+  const f=(x,y)=>(1-x)**2+5*(y-x*x)**2,gr=(x,y)=>[-2*(1-x)-20*x*(y-x*x),10*(y-x*x)];
+  const X0=-2,X1=2,Y0=-1,Y1=3;const toPx=(x,y)=>[(x-X0)/(X1-X0)*w,(1-(y-Y0)/(Y1-Y0))*h];
+  let bg;function paintBg(){const img=g.createImageData(Math.ceil(w),Math.ceil(h));const a=rgb(cssv("--zone")),b=rgb(cssv("--cob"));const d=devicePixelRatio||1;
+    const off=document.createElement("canvas");off.width=Math.ceil(w);off.height=Math.ceil(h);const og=off.getContext("2d");
+    for(let j=0;j<off.height;j++)for(let i=0;i<off.width;i++){const x=X0+i/off.width*(X1-X0),y=Y1-j/off.height*(Y1-Y0);const v=Math.log10(f(x,y)+0.01);const t=Math.max(0,Math.min(1,(v+2)/4.3));
+      const band=Math.abs((v*4)%1)<0.06?0.12:0;const c=mix(b,a,Math.min(1,t+band));const k=(j*off.width+i)*4;img.data[k]=c[0];img.data[k+1]=c[1];img.data[k+2]=c[2];img.data[k+3]=255}
+    og.putImageData(img,0,0);bg=off}
+  paintBg();
+  const opts=[["Gradient descent",cssv("--hot")],["Momentum","#0f9d8a"],["Adam",cssv("--ink")]];
+  let start=[-1.5,2.2],runs=null,step=0,running=false;
+  const lrIn=el.querySelector("#gdlr"),lrv=el.querySelector("#gdlrv"),out=el.querySelector("#gdout");
+  const lr=()=>10**+lrIn.value;lrIn.oninput=()=>{lrv.textContent=lr().toFixed(4);reset()};lrv.textContent=lr().toFixed(4);
+  function reset(){runs=opts.map(()=>({p:[...start],m:[0,0],v:[0,0],path:[[...start]],dead:false}));step=0;draw()}
+  function tick(){
+    step++;const a=lr();
+    runs.forEach((r,k)=>{if(r.dead)return;const [gx,gy]=gr(...r.p);let dx,dy;
+      if(k===0){dx=a*gx;dy=a*gy}
+      else if(k===1){r.m=[0.9*r.m[0]+gx,0.9*r.m[1]+gy];dx=a*r.m[0];dy=a*r.m[1]}
+      else{const A=Math.max(a*5,0.003);r.m=r.m.map((m,i)=>0.9*m+0.1*[gx,gy][i]);r.v=r.v.map((v,i)=>0.999*v+0.001*[gx,gy][i]**2);const mh=r.m.map(m=>m/(1-0.9**step)),vh=r.v.map(v=>v/(1-0.999**step));dx=A*mh[0]/(Math.sqrt(vh[0])+1e-8);dy=A*mh[1]/(Math.sqrt(vh[1])+1e-8)}
+      r.p=[r.p[0]-dx,r.p[1]-dy];if(!Number.isFinite(r.p[0])||Math.abs(r.p[0])>50||Math.abs(r.p[1])>50){r.dead=true;return}r.path.push([...r.p])});
+  }
+  function draw(){
+    g.clearRect(0,0,w,h);g.drawImage(bg,0,0,w,h);
+    const [mx,my]=toPx(1,1);g.strokeStyle=cssv("--ink");g.lineWidth=2;g.beginPath();g.moveTo(mx-7,my-7);g.lineTo(mx+7,my+7);g.moveTo(mx+7,my-7);g.lineTo(mx-7,my+7);g.stroke();
+    runs.forEach((r,k)=>{g.strokeStyle=opts[k][1];g.lineWidth=2.2;g.beginPath();r.path.forEach((q,i)=>{const [x,y]=toPx(...q);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();const [x,y]=toPx(...r.path[r.path.length-1]);g.fillStyle=opts[k][1];g.beginPath();g.arc(x,y,5,0,7);g.fill()});
+    const [sx,sy]=toPx(...start);g.strokeStyle=cssv("--ink");g.lineWidth=1.5;g.beginPath();g.arc(sx,sy,7,0,7);g.stroke();
+    out.innerHTML=`step ${step}<br>`+runs.map((r,k)=>`<span style="color:${opts[k][1]}">■</span> ${opts[k][0]}: ${r.dead?"diverged (step too big)":"loss "+fmt(f(...r.p))}`).join("<br>");
+  }
+  cv.onpointerdown=e=>{const b=cv.getBoundingClientRect();start=[X0+(e.clientX-b.left)/b.width*(X1-X0),Y1-(e.clientY-b.top)/b.height*(Y1-Y0)];reset()};
+  const go=el.querySelector("#gdgo");go.onclick=()=>{running=!running;go.textContent=running?"Pause":"Run"};
+  el.querySelector("#gdreset").onclick=()=>{running=false;go.textContent="Run";reset()};
+  reset();
+  const ro=new ResizeObserver(()=>{[g,w,h]=sizeCanvas(cv,360);paintBg();draw()});ro.observe(cv);
+  const stop=loop(()=>{if(!running)return;for(let i=0;i<(reduce?10:3);i++)tick();if(step>4000){running=false;go.textContent="Run"}draw()});
+  return()=>{stop();ro.disconnect()};
+};
+/* Neural network trainer */
+SIM.mlp=el=>{
+  el.innerHTML=`<div class="simgrid"><div><canvas id="nnc" aria-label="Decision boundary of a small neural network"></canvas></div><div>
+<h3>Train a neural network</h3><p class="meta" style="font-size:15px">A network with one hidden layer learns to separate blue points from orange ones, trained with backpropagation. Shading is its prediction. With 1–2 hidden units it can only draw simple boundaries; add units and it can bend around the data.</p>
+<div class="controls" style="margin:10px 0"><div class="seg" role="group" aria-label="Dataset">${["circle","xor","spiral"].map((d,i)=>`<button data-ds="${d}" aria-pressed="${i===0}">${d[0].toUpperCase()+d.slice(1)}</button>`).join("")}</div></div>
+<div class="controls"><label>Hidden units <input type="range" id="nnh" min="1" max="16" value="6"></label><span class="readout" id="nnhv">6</span></div>
+<div class="controls"><label>Learning rate <input type="range" id="nnlr" min="0.05" max="3" step="0.05" value="0.8"></label><span class="readout" id="nnlrv">0.8</span></div>
+<div class="controls" style="margin-top:8px"><button class="btn pri" id="nngo">Train</button><button class="btn" id="nnreset">New weights</button></div>
+<div class="readout" id="nnout" style="margin-top:12px"></div></div></div>`;
+  const cv=el.querySelector("#nnc");let [g,w,h]=sizeCanvas(cv,340);
+  let rs=1;const rnd=()=>{rs=(rs*16807)%2147483647;return rs/2147483647};const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(6.2832*rnd());
+  let ds="circle",data=[],H=6,W1,b1,W2,b2,ep=0,running=false,loss=0;
+  function makeData(){rs=7;data=[];for(let i=0;i<220;i++){let x,y,c;
+    if(ds==="circle"){x=rnd()*2-1;y=rnd()*2-1;c=x*x+y*y<0.36?1:0}
+    else if(ds==="xor"){x=rnd()*2-1;y=rnd()*2-1;c=x*y>0?1:0;x+=Math.sign(x)*0.05;y+=Math.sign(y)*0.05}
+    else{const k=i%2,t=(i>>1)/110*3.2;const r=t/3.4;x=r*Math.cos(t*2.2+k*Math.PI)+gauss()*0.04;y=r*Math.sin(t*2.2+k*Math.PI)+gauss()*0.04;c=k}
+    data.push([x,y,c])}}
+  function init(){rs=Math.floor(Math.random()*1e6)+1;W1=[...Array(H)].map(()=>[gauss(),gauss()]);b1=[...Array(H)].map(()=>gauss()*0.3);W2=[...Array(H)].map(()=>gauss());b2=0;ep=0}
+  const fwd=(x,y)=>{const hh=W1.map((w_,j)=>Math.tanh(w_[0]*x+w_[1]*y+b1[j]));let z=b2;hh.forEach((v,j)=>z+=W2[j]*v);return [hh,1/(1+Math.exp(-z))]};
+  function train(){const lr=+el.querySelector("#nnlr").value;const gW1=W1.map(()=>[0,0]),gb1=b1.map(()=>0),gW2=W2.map(()=>0);let gb2=0;loss=0;
+    for(const [x,y,c] of data){const [hh,p]=fwd(x,y);loss-=c*Math.log(p+1e-9)+(1-c)*Math.log(1-p+1e-9);const dz=p-c;gb2+=dz;
+      hh.forEach((v,j)=>{gW2[j]+=dz*v;const dh=dz*W2[j]*(1-v*v);gW1[j][0]+=dh*x;gW1[j][1]+=dh*y;gb1[j]+=dh})}
+    const n=data.length;W1.forEach((w_,j)=>{w_[0]-=lr*gW1[j][0]/n;w_[1]-=lr*gW1[j][1]/n;b1[j]-=lr*gb1[j]/n;W2[j]-=lr*gW2[j]/n});b2-=lr*gb2/n;loss/=n;ep++}
+  function draw(){
+    const A=rgb(cssv("--cob")),B=rgb(cssv("--hot")),Z=rgb(cssv("--card"));const N=50,cw=w/N,ch=h/N;
+    for(let i=0;i<N;i++)for(let j=0;j<N;j++){const x=-1.2+(i+.5)/N*2.4,y=1.2-(j+.5)/N*2.4;const p=fwd(x,y)[1];const c=p>.5?mix(Z,A,(p-.5)*1.3):mix(Z,B,(.5-p)*1.3);g.fillStyle=`rgb(${c})`;g.fillRect(i*cw,j*ch,cw+1,ch+1)}
+    let acc=0;for(const [x,y,c] of data){const p=fwd(x,y)[1];if((p>.5)==c)acc++;g.fillStyle=c?`rgb(${A})`:`rgb(${B})`;g.strokeStyle="#fff";g.lineWidth=1.2;g.beginPath();g.arc((x+1.2)/2.4*w,(1.2-y)/2.4*h,4,0,7);g.fill();g.stroke()}
+    el.querySelector("#nnout").innerHTML=`epoch ${ep}<br>loss ${loss.toFixed(4)}<br>accuracy ${(acc/data.length*100).toFixed(1)}%<br>parameters ${H*4+1}`;
+  }
+  el.querySelectorAll("[data-ds]").forEach(b=>b.onclick=()=>{ds=b.dataset.ds;el.querySelectorAll("[data-ds]").forEach(x=>x.setAttribute("aria-pressed",x===b));makeData();init();draw()});
+  const hin=el.querySelector("#nnh");hin.oninput=()=>{H=+hin.value;el.querySelector("#nnhv").textContent=H;init();draw()};
+  const lin=el.querySelector("#nnlr");lin.oninput=()=>el.querySelector("#nnlrv").textContent=lin.value;
+  const go=el.querySelector("#nngo");go.onclick=()=>{running=!running;go.textContent=running?"Pause":"Train"};
+  el.querySelector("#nnreset").onclick=()=>{init();draw()};
+  makeData();init();draw();
+  const ro=new ResizeObserver(()=>{[g,w,h]=sizeCanvas(cv,340);draw()});ro.observe(cv);
+  const stop=loop(()=>{if(!running)return;for(let i=0;i<(reduce?20:6);i++)train();draw()});
+  return()=>{stop();ro.disconnect()};
+};
+/* Self-attention heatmap */
+SIM.attn=el=>{
+  const F={the:"f",a:"f",an:"f",cat:"n",dog:"n",animal:"n",bird:"n",mat:"t",street:"t",ball:"t",road:"t",tree:"t",it:"p",she:"p",he:"p",they:"p",sat:"v",chased:"v",was:"v",crossed:"v",ran:"v",slept:"v",because:"c",and:"c",but:"c",on:"r",in:"r",under:"r",tired:"j",wide:"j",big:"j",happy:"j",fast:"j"};
+  const S={p:{n:3,t:1.6,p:.2},v:{n:2.2,p:1.6,t:.8},j:{p:2.4,n:1.4,t:1.2,v:.4},f:{n:2,t:2},r:{t:2.6,v:.8},c:{v:2,p:.6},n:{v:1.2,f:.8,j:1},t:{r:1.8,f:1,j:1}};
+  el.innerHTML=`<div class="simgrid"><div><div class="scroll" id="atbl"></div></div><div>
+<h3>Self-attention</h3><p class="meta" style="font-size:15px">Each row is a word asking “who should I listen to?”. Darker cells get more weight, and each row adds up to 100%. Here words carry hand-made features (noun, pronoun, verb…) so you can see sensible patterns: pronouns look for nouns, adjectives look for what they describe. In a real model these patterns are learned.</p>
+<input id="atin" type="text" value="the animal didn't cross the street because it was tired" aria-label="Sentence">
+<div class="controls" style="margin-top:10px"><label>Sharpness (1/temperature) <input type="range" id="atsh" min="0.2" max="4" step="0.1" value="1.4"></label><span class="readout" id="atshv"></span></div>
+<div class="controls"><label><input type="checkbox" id="atcausal"> Causal mask (GPT-style: no looking ahead)</label></div>
+<div class="readout" id="atout" style="margin-top:10px"></div></div></div>`;
+  const inp=el.querySelector("#atin"),sh=el.querySelector("#atsh"),cz=el.querySelector("#atcausal");let sel=-1;
+  function feat(wd){wd=wd.toLowerCase().replace(/[^a-z']/g,"");if(F[wd])return F[wd];if(/n't$/.test(wd))return "v";if(/ed$/.test(wd))return "v";if(/ly$|y$/.test(wd))return "j";return "n"}
+  function draw(){
+    const ws=inp.value.trim().split(/\s+/).filter(Boolean).slice(0,14);const fs=ws.map(feat);const k=+sh.value;el.querySelector("#atshv").textContent=k.toFixed(1);
+    const A=ws.map((_,i)=>{const sc=ws.map((_,j)=>{if(cz.checked&&j>i)return -Infinity;let s=(S[fs[i]]||{})[fs[j]]||0;if(i===j)s+=0.6;s-=Math.abs(i-j)*0.12;if(fs[j]==="f"&&fs[i]!=="f")s-=1;return s*k});const m=Math.max(...sc);const e=sc.map(v=>Math.exp(v-m));const z=e.reduce((a,b)=>a+b,0);return e.map(v=>v/z)});
+    const cob=rgb(cssv("--cob")),card=rgb(cssv("--card"));
+    let t=`<table class="heat"><tr><th></th>${ws.map((w_,j)=>`<th class="k">${esc(w_)}</th>`).join("")}</tr>`;
+    A.forEach((row,i)=>{t+=`<tr><th class="q"><button class="btn sm" data-q="${i}" aria-pressed="${sel===i}" style="min-height:30px;padding:2px 8px">${esc(ws[i])}</button></th>`+row.map(v=>`<td title="${(v*100).toFixed(0)}%" style="background:rgb(${mix(card,cob,Math.sqrt(v))});color:${v>.3?"#fff":"transparent"};font-size:11px">${(v*100).toFixed(0)}</td>`).join("")+"</tr>"});
+    el.querySelector("#atbl").innerHTML=t+"</table>";
+    el.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{sel=+b.dataset.q;draw()});
+    const i=sel>=0&&sel<ws.length?sel:ws.findIndex((w_,j)=>fs[j]==="p");
+    if(i>=0){const top=A[i].map((v,j)=>[v,j]).sort((a,b)=>b[0]-a[0]).slice(0,3);el.querySelector("#atout").innerHTML=`“${esc(ws[i])}” attends most to: `+top.map(([v,j])=>`${esc(ws[j])} ${(v*100).toFixed(0)}%`).join(", ")}
+    else el.querySelector("#atout").textContent="Tap a word on the left to see what it attends to.";
+  }
+  inp.oninput=draw;sh.oninput=draw;cz.onchange=draw;draw();
+  return()=>{};
+};
+/* Next-token sampling */
+SIM.temp=el=>{
+  const prompts={"The capital of France is":[["Paris",6],["located",2.8],["Lyon",3],["a",2.5],["the",2],["beautiful",1.5],["home",1.2],["London",1],["pizza",-1]],
+  "Once upon a":[["time",7],["midnight",3],["hill",2],["dream",1.8],["star",1.5],["Tuesday",0.5],["spreadsheet",-1.5]],
+  "My favourite food is":[["pizza",3.2],["sushi",3],["pasta",2.9],["chocolate",2.6],["anything",2],["ramen",2.4],["soup",1.8],["gravel",-2]]};
+  el.innerHTML=`<div class="simgrid"><div><div class="pbars" id="tpb"></div><div id="tpsamp" class="panel" style="margin-top:14px;min-height:60px"></div></div><div>
+<h3>Next-token sampling</h3><p class="meta" style="font-size:15px">A language model outputs a score (logit) for every possible next token. Softmax with temperature turns scores into probabilities, then one token is drawn at random. Low temperature is safe and repetitive; high temperature is creative and error-prone. Top-k keeps only the k most likely tokens.</p>
+<select id="tpp" aria-label="Prompt">${Object.keys(prompts).map(p=>`<option>${esc(p)}</option>`).join("")}</select>
+<div class="controls" style="margin-top:10px"><label>Temperature <input type="range" id="tpt" min="0.05" max="3" step="0.05" value="1"></label><span class="readout" id="tptv"></span></div>
+<div class="controls"><label>Top-k <input type="range" id="tpk" min="1" max="9" step="1" value="9"></label><span class="readout" id="tpkv"></span></div>
+<div class="controls" style="margin-top:8px"><button class="btn pri" id="tpgo">Sample 12 times</button></div></div></div>`;
+  const sel=el.querySelector("#tpp"),T=el.querySelector("#tpt"),K=el.querySelector("#tpk");
+  const probs=()=>{const L=prompts[sel.value],k=Math.min(+K.value,L.length);const keep=new Set([...L].sort((a,b)=>b[1]-a[1]).slice(0,k).map(x=>x[0]));const s=L.map(([t,l])=>keep.has(t)?l/ +T.value:-Infinity);const m=Math.max(...s);const e=s.map(v=>Math.exp(v-m));const z=e.reduce((a,b)=>a+b,0);return L.map(([t],i)=>[t,e[i]/z])};
+  function draw(){el.querySelector("#tptv").textContent=(+T.value).toFixed(2);el.querySelector("#tpkv").textContent=K.value;
+    el.querySelector("#tpb").innerHTML=`<p class="meta" style="margin:0 0 6px">“${esc(sel.value)} …”</p>`+probs().map(([t,p])=>`<div><span>${esc(t)}</span><i><b style="width:${(p*100).toFixed(1)}%"></b></i><span class="readout">${(p*100).toFixed(1)}%</span></div>`).join("")}
+  el.querySelector("#tpgo").onclick=()=>{const ps=probs();const out=[];for(let i=0;i<12;i++){let r=Math.random(),c=0;for(const [t,p] of ps){c+=p;if(r<=c){out.push(t);break}}}
+    el.querySelector("#tpsamp").innerHTML=`<div class="meta" style="margin-bottom:6px">12 samples at T=${(+T.value).toFixed(2)}</div><div class="chips">${out.map(t=>`<span class="pill">${esc(t)}</span>`).join("")}</div>`};
+  sel.onchange=draw;T.oninput=draw;K.oninput=draw;draw();
+  el.querySelector("#tpsamp").innerHTML=`<p class="meta" style="margin:0">Press “Sample 12 times”.</p>`;
+  return()=>{};
+};
+/* Word vectors */
+SIM.embed=el=>{
+  const V={king:[-1,2],queen:[1,2],prince:[-1,1.3],princess:[1,1.3],man:[-1,0],woman:[1,0],boy:[-1,-.8],girl:[1,-.8],france:[3,-2.2],paris:[3,-.9],italy:[4.4,-2.2],rome:[4.4,-.9],japan:[5.8,-2.2],tokyo:[5.8,-.9]};
+  Object.keys(V).forEach((k,i)=>{V[k]=[V[k][0]+Math.sin(i*7.3)*.12,V[k][1]+Math.cos(i*3.1)*.12]});
+  const pre=[["man","king","woman"],["woman","girl","man"],["france","paris","italy"],["italy","rome","japan"],["king","queen","prince"]];
+  el.innerHTML=`<div class="simgrid"><div><canvas id="emc" aria-label="Words placed on a 2D map"></canvas></div><div>
+<h3>Word vectors</h3><p class="meta" style="font-size:15px">Words become points, and directions carry meaning: the arrow from <i>man</i> to <i>king</i> means “royal”. Add that arrow to <i>woman</i> and you land near <i>queen</i>. Real embeddings have hundreds of dimensions; this map uses two so you can see it.</p>
+<div class="controls" style="margin:10px 0"><select id="ema" style="width:auto" aria-label="a"></select> is to <select id="emb" style="width:auto" aria-label="b"></select> as <select id="emc2" style="width:auto" aria-label="c"></select> is to <b id="emans">?</b></div>
+<div class="chips">${pre.map((p,i)=>`<button class="btn sm" data-pre="${i}">${p[0]} : ${p[1]} :: ${p[2]} : ?</button>`).join("")}</div>
+<div class="readout" id="emout" style="margin-top:10px"></div></div></div>`;
+  const ks=Object.keys(V);["#ema","#emb","#emc2"].forEach((s,i)=>{el.querySelector(s).innerHTML=ks.map(k=>`<option ${k===pre[0][i]?"selected":""}>${k}</option>`).join("")});
+  const cv=el.querySelector("#emc");let [g,w,h]=sizeCanvas(cv,340);
+  const X=x=>(x+2)/8.4*w,Y=y=>h-(y+3)/5.6*h;
+  function draw(){
+    const a=el.querySelector("#ema").value,b=el.querySelector("#emb").value,c=el.querySelector("#emc2").value;
+    const t=[V[b][0]-V[a][0]+V[c][0],V[b][1]-V[a][1]+V[c][1]];
+    const best=ks.filter(k=>![a,b,c].includes(k)).map(k=>[k,Math.hypot(V[k][0]-t[0],V[k][1]-t[1])]).sort((p,q)=>p[1]-q[1])[0];
+    el.querySelector("#emans").textContent=best[0];el.querySelector("#emout").textContent=`${c} + (${b} − ${a}) lands ${best[1].toFixed(2)} away from “${best[0]}”.`;
+    g.clearRect(0,0,w,h);const ink=cssv("--ink"),cob=cssv("--cob"),hot=cssv("--hot"),mute=cssv("--mute");
+    const arrow=(p,q,col,dash)=>{g.strokeStyle=col;g.fillStyle=col;g.lineWidth=2.4;g.setLineDash(dash?[6,5]:[]);g.beginPath();g.moveTo(X(p[0]),Y(p[1]));g.lineTo(X(q[0]),Y(q[1]));g.stroke();g.setLineDash([]);const an=Math.atan2(Y(q[1])-Y(p[1]),X(q[0])-X(p[0]));g.beginPath();g.moveTo(X(q[0]),Y(q[1]));g.lineTo(X(q[0])-10*Math.cos(an-.4),Y(q[1])-10*Math.sin(an-.4));g.lineTo(X(q[0])-10*Math.cos(an+.4),Y(q[1])-10*Math.sin(an+.4));g.fill()};
+    arrow(V[a],V[b],cob);arrow(V[c],t,hot,true);
+    g.font="13px Inter,sans-serif";ks.forEach(k=>{const on=[a,b,c,best[0]].includes(k);g.fillStyle=on?ink:mute;g.beginPath();g.arc(X(V[k][0]),Y(V[k][1]),on?5:3.5,0,7);g.fill();g.fillText(k,X(V[k][0])+7,Y(V[k][1])-6)});
+    g.strokeStyle=hot;g.lineWidth=2;g.beginPath();g.arc(X(t[0]),Y(t[1]),9,0,7);g.stroke();
+  }
+  el.querySelectorAll("select").forEach(s=>s.onchange=draw);
+  el.querySelectorAll("[data-pre]").forEach(b=>b.onclick=()=>{const p=pre[+b.dataset.pre];["#ema","#emb","#emc2"].forEach((s,i)=>el.querySelector(s).value=p[i]);draw()});
+  draw();const ro=new ResizeObserver(()=>{[g,w,h]=sizeCanvas(cv,340);draw()});ro.observe(cv);
+  return()=>ro.disconnect();
+};
+/* Diffusion forward process */
+SIM.diffusion=el=>{
+  el.innerHTML=`<div class="simgrid"><div><canvas id="dfc" aria-label="Points being noised"></canvas><canvas id="dfs" style="margin-top:10px" aria-label="Signal and noise scale by step"></canvas></div><div>
+<h3>Diffusion: noise in, noise out</h3><p class="meta" style="font-size:15px">Drag the step slider to add noise to a spiral of data points with DDPM's schedule: x_t = √ᾱ·x₀ + √(1−ᾱ)·ε. By t = 1000 the spiral is pure Gaussian noise. A diffusion model learns to predict ε so it can walk back from noise to data. “Denoise” here replays the reverse path with the true noise known, which is what a perfect model would do.</p>
+<div class="controls" style="margin:10px 0"><label>Step t <input type="range" id="dft" min="0" max="999" value="0" style="width:200px"></label><span class="readout" id="dftv"></span></div>
+<div class="controls"><button class="btn pri" id="dfgo">Add noise</button><button class="btn" id="dfback">Denoise</button></div>
+<div class="readout" id="dfout" style="margin-top:10px"></div></div></div>`;
+  const T=1000,beta=[...Array(T)].map((_,i)=>1e-4+(0.02-1e-4)*i/(T-1));const ab=[];beta.reduce((a,b,i)=>(ab[i]=a*(1-b)),1);
+  let rs=3;const rnd=()=>{rs=(rs*16807)%2147483647;return rs/2147483647};const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(6.2832*rnd());
+  const x0=[...Array(260)].map((_,i)=>{const t=i/260*4*Math.PI+0.6,r=t/(4*Math.PI)*1.6;return [r*Math.cos(t),r*Math.sin(t)]});const eps=x0.map(()=>[gauss(),gauss()]);
+  const cv=el.querySelector("#dfc"),cs=el.querySelector("#dfs");let [g,w,h]=sizeCanvas(cv,300),[g2,w2,h2]=sizeCanvas(cs,110);
+  const ts=el.querySelector("#dft");let anim=0;
+  function draw(){const t=+ts.value,a=Math.sqrt(ab[t]),b=Math.sqrt(1-ab[t]);el.querySelector("#dftv").textContent=t;
+    el.querySelector("#dfout").innerHTML=`signal kept √ᾱ = ${a.toFixed(3)}<br>noise level √(1−ᾱ) = ${b.toFixed(3)}`;
+    g.clearRect(0,0,w,h);const s=Math.min(w,h)/7,cx=w/2,cy=h/2;g.fillStyle=cssv("--cob");
+    x0.forEach((p,i)=>{const x=a*p[0]+b*eps[i][0],y=a*p[1]+b*eps[i][1];g.beginPath();g.arc(cx+x*s,cy-y*s,2.6,0,7);g.fill()});
+    g2.clearRect(0,0,w2,h2);const L=30,Y=v=>8+(1-v)*(h2-24),X=i=>L+i/(T-1)*(w2-L-8);g2.font="12px Inter,sans-serif";
+    [[ab.map(Math.sqrt),cssv("--cob"),"signal"],[ab.map(v=>Math.sqrt(1-v)),cssv("--hot"),"noise"]].forEach(([arr,col,lab],k)=>{g2.strokeStyle=col;g2.lineWidth=2;g2.beginPath();arr.forEach((v,i)=>i?g2.lineTo(X(i),Y(v)):g2.moveTo(X(i),Y(v)));g2.stroke();g2.fillStyle=col;g2.fillText(lab,X(k?60:700),Y(arr[k?60:700])+(k?-6:16))});
+    g2.strokeStyle=cssv("--ink");g2.lineWidth=1;g2.beginPath();g2.moveTo(X(t),4);g2.lineTo(X(t),h2-16);g2.stroke();g2.fillStyle=cssv("--mute");g2.fillText("1",8,Y(1)+4);g2.fillText("0",8,Y(0)+4);g2.fillText("t",w2-14,h2-2)}
+  ts.oninput=()=>{anim=0;draw()};
+  el.querySelector("#dfgo").onclick=()=>{anim=reduce?0:1;if(reduce){ts.value=999;draw()}};el.querySelector("#dfback").onclick=()=>{anim=reduce?0:-1;if(reduce){ts.value=0;draw()}};
+  draw();const ro=new ResizeObserver(()=>{[g,w,h]=sizeCanvas(cv,300);[g2,w2,h2]=sizeCanvas(cs,110);draw()});ro.observe(cv);
+  const stop=loop(()=>{if(!anim)return;let t=+ts.value+anim*8;if(t>=999||t<=0){t=Math.max(0,Math.min(999,t));anim=0}ts.value=t;draw()});
+  return()=>{stop();ro.disconnect()};
+};
+/* Compute-optimal scaling */
+SIM.scaling=el=>{
+  el.innerHTML=`<div class="simgrid"><div><canvas id="scc" aria-label="Loss versus model size at a fixed compute budget"></canvas></div><div>
+<h3>Compute-optimal scaling</h3><p class="meta" style="font-size:15px">Pick a compute budget. Training cost is about 6 × parameters × tokens, so a bigger model means fewer training tokens. The curve uses the fitted Chinchilla loss L(N,D) = 1.69 + 406.4/N^0.34 + 410.7/D^0.28. Its lowest point is the best model you can train for that budget. This fitted formula is one of the paper's three estimates and leans toward more tokens per parameter than the famous ~20 rule of thumb.</p>
+<div class="controls" style="margin:10px 0"><label>Compute budget <input type="range" id="scb" min="18" max="26" step="0.1" value="23.8" style="width:200px"></label><span class="readout" id="scbv"></span></div>
+<div class="controls"><label>Try a model of size <input type="range" id="scn" min="8" max="12.5" step="0.05" value="11.24" style="width:160px"></label></div>
+<div class="readout" id="scout" style="margin-top:10px"></div></div></div>`;
+  const L=(N,D)=>1.69+406.4/N**0.34+410.7/D**0.28;const cv=el.querySelector("#scc");let [g,w,h]=sizeCanvas(cv,340);
+  const big=n=>n>=1e12?(n/1e12).toFixed(1)+"T":n>=1e9?(n/1e9).toFixed(1)+"B":n>=1e6?(n/1e6).toFixed(0)+"M":n.toExponential(1);
+  function draw(){
+    const C=10**+el.querySelector("#scb").value,Nt=10**+el.querySelector("#scn").value;el.querySelector("#scbv").textContent=C.toExponential(1)+" FLOPs";
+    const pts=[];for(let e=8;e<=12.5;e+=0.02){const N=10**e,D=C/(6*N);if(D<1e6)continue;pts.push([e,L(N,D),D])}
+    const best=pts.reduce((a,b)=>b[1]<a[1]?b:a);const lo=best[1]-0.05,hi=Math.min(Math.max(...pts.map(p=>p[1])),best[1]+1.6);
+    const l=48,r=12,t=14,b=34,X=e=>l+(e-8)/4.5*(w-l-r),Yp=v=>t+(hi-Math.min(v,hi))/(hi-lo)*(h-t-b);
+    g.clearRect(0,0,w,h);g.font="12px Inter,sans-serif";g.fillStyle=cssv("--mute");g.strokeStyle=cssv("--line");g.lineWidth=1;
+    for(let e=8;e<=12;e++){g.beginPath();g.moveTo(X(e),t);g.lineTo(X(e),h-b);g.stroke();g.fillText(big(10**e),X(e)-12,h-b+16)}
+    g.fillText("model size (parameters, log scale)",l,h-4);[lo,(lo+hi)/2,hi].forEach(v=>g.fillText(v.toFixed(2),4,Yp(v)+4));
+    g.strokeStyle=cssv("--cob");g.lineWidth=2.5;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p[0]),Yp(p[1])):g.moveTo(X(p[0]),Yp(p[1])));g.stroke();
+    g.fillStyle=cssv("--cob");g.beginPath();g.arc(X(best[0]),Yp(best[1]),6,0,7);g.fill();
+    const De=C/(6*Nt),Le=L(Nt,Math.max(De,1));g.fillStyle=cssv("--hot");g.beginPath();g.arc(X(Math.log10(Nt)),Yp(Le),6,0,7);g.fill();
+    const Nb=10**best[0];
+    el.querySelector("#scout").innerHTML=`<span style="color:var(--cob)">●</span> optimum: ${big(Nb)} params, ${big(best[2])} tokens (${(best[2]/Nb).toFixed(0)} tokens/param), loss ${best[1].toFixed(3)}<br><span style="color:var(--hot)">●</span> your pick: ${big(Nt)} params, ${big(De)} tokens (${(De/Nt).toFixed(1)} tokens/param), loss ${Le.toFixed(3)}<br><span class="meta">For reference: GPT-3 was 175B params on 300B tokens (~3.1e23 FLOPs); Chinchilla was 70B on 1.4T (~5.9e23).</span>`;
+  }
+  el.querySelectorAll("input").forEach(i=>i.oninput=draw);draw();
+  const ro=new ResizeObserver(()=>{[g,w,h]=sizeCanvas(cv,340);draw()});ro.observe(cv);return()=>ro.disconnect();
+};
+
+/* ---------------- Boot ---------------- */
+function start(data){
+  if(data&&data.drafts)Object.assign(drafts,data.drafts);
+  if(data&&data.libFilter)libFilter=data.libFilter;
+  window.claude?.hot?.snapshot?.(()=>({drafts,libFilter}));
+  render();
+  if(window.claude&&claude.use){initDb();initSample()}else{ready=true;mode="local";setSync("Saved on this device only");render()}
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+addEventListener("claude:export",e=>e.detail.setRows&&e.detail.setRows("#app",allPapers().map(p=>({Title:p.t,Authors:p.a||"",Year:String(p.y||""),Status:statusLabel[st(p.id).status||"todo"],Pinned:st(p.id).pinned?"yes":"",Link:(links(p)[0]||["",""])[1],Notes:st(p.id).notes||""}))));
+}
+</script>
+</body>
+</html>
