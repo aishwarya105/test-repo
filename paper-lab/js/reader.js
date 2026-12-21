@@ -193,6 +193,10 @@ function recapHtml(p,x){
   if(rc)return `<div class="recap" data-rk="${x.k}"><div class="rlab"><span>Recap · part ${x.k+1}</span><button class="lnk" data-sumup="${x.k}" ${sample?"":"hidden"}>Redo</button></div><div class="mdbody">${md(rc)}</div>${foldBtn(x)}</div>`;
   return `<div class="recap none" data-rk="${x.k}"><div class="rlab"><span>End of part ${x.k+1}: ${esc(x.title.length>48?x.title.slice(0,48)+"…":x.title)}</span></div>${sample?`<button class="btn sm" data-sumup="${x.k}">Recap this part</button>`:`<p class="meta" style="margin:0">Open Paper Lab in Claude to get a recap of each part.</p>`}${foldBtn(x)}</div>`;
 }
+function swapRecap(p,box,x){
+  if(!box||!box.isConnected)return;if(partIO)partIO.unobserve(box);
+  const t=document.createElement("div");t.innerHTML=recapHtml(p,x);const nb=t.firstElementChild;box.replaceWith(nb);if(partIO)partIO.observe(nb);
+}
 function foldBtn(x){return `<button class="btn sm foldb" data-fold="${x.k}">Fold this part</button>`}
 function autoFold(){try{return localStorage.getItem("pl_autofold")!=="0"}catch(e){return true}}
 function foldKeep(p,k){ // fold part k without the page jumping
@@ -248,7 +252,7 @@ The reader has just finished reading this part. Write a short recap so they reme
     const t=String(r.text||"").trim().slice(0,1500);if(!t)throw 0;
     save(p.id,{recap:Object.assign({},st(p.id).recap||{},{[x.key]:t})},0);
   }catch(e){if(live)live.textContent=e&&e.code==="rate_limited"?"Claude is busy. Try again in a minute.":"Couldn't make a recap. Try again.";if(btn)btn.disabled=false;return}
-  if(box&&box.isConnected)box.outerHTML=recapHtml(p,x);
+  swapRecap(p,box,x);
 }
 async function recapAll(p,btn){
   if(!sample)return;const segs=segsOf(),have=st(p.id).recap||{};
@@ -263,7 +267,7 @@ ${todo.map(x=>`=== PART ${x.k+1}: ${x.title} ===\n${segText(x).slice(0,per)}`).j
     const add={};for(const r of (v&&Array.isArray(v.recaps)?v.recaps:[])){const x=segs[(+r.part|0)-1];if(x&&r.recap&&todo.includes(x))add[x.key]=String(r.recap).trim().slice(0,1500)}
     if(!Object.keys(add).length)throw 0;
     save(p.id,{recap:Object.assign({},st(p.id).recap||{},add)},0);
-    for(const x of segs){const b=document.querySelector(`[data-rk="${x.k}"]`);if(b&&add[x.key])b.outerHTML=recapHtml(p,x)}
+    for(const x of segs){const b=document.querySelector(`[data-rk="${x.k}"]`);if(b&&add[x.key])swapRecap(p,b,x)}
     toast(`Recaps ready for ${Object.keys(add).length} parts`);
   }catch(e){toast(e&&e.code==="rate_limited"?"Claude is busy. Try again in a minute.":"Couldn't make the recaps. Try again.")}
   btn.disabled=false;btn.textContent=was;
@@ -302,6 +306,7 @@ function wireParts(p){
   const af=$("#autofold");if(af)af.onchange=()=>{try{localStorage.setItem("pl_autofold",af.checked?"1":"0")}catch(e){}toast(af.checked?"Parts fold when you scroll past their end":"Parts stay open")};
   if(partIO)partIO.disconnect();wasIn.clear();
   partIO=new IntersectionObserver(es=>es.forEach(e=>{
+    if(!e.target.isConnected||!e.boundingClientRect.height)return; // a recap box being replaced isn't you scrolling past it
     const k=+e.target.dataset.rk,sec=$("#part"+k);if(!sec||sec.classList.contains("shut"))return;
     if(Date.now()-jumpAt<1500){wasIn.delete(k);return} // jumping past parts doesn't count as reading them
     if(e.isIntersecting){wasIn.add(k);markSeen(p,k);return}
