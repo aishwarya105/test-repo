@@ -355,3 +355,8 @@ canvas{display:block;width:100%;border-radius:14px;background:var(--zone);touch-
 .rail button:focus-visible i{outline:2px solid var(--tc)}
 .railtip{position:fixed;right:30px;z-index:46;max-width:min(70vw,320px);background:var(--ink);color:var(--bg);font:600 14px/1.3 var(--sans);padding:8px 12px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:760px){.reader.text #rview{padding-right:10px}}
+.article{overflow-anchor:none}
+.recap .foldb{display:block;margin:10px 0 0 auto}
+.recap.none .foldb{margin:0 0 0 auto}
+.part.shut .foldb{display:none}
+.parttools .chk{flex-basis:100%}

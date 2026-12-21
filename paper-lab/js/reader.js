@@ -190,8 +190,15 @@ function shutMap(p){return drafts["shut_"+p.id]=drafts["shut_"+p.id]||{}}
 function isShut(p,x){const m=shutMap(p);return m[x.k]!==undefined?m[x.k]:false}
 function recapHtml(p,x){
   const rc=(st(p.id).recap||{})[x.key];
-  if(rc)return `<div class="recap" data-rk="${x.k}"><div class="rlab"><span>Recap · part ${x.k+1}</span><button class="lnk" data-sumup="${x.k}" ${sample?"":"hidden"}>Redo</button></div><div class="mdbody">${md(rc)}</div></div>`;
-  return `<div class="recap none" data-rk="${x.k}"><div class="rlab"><span>End of part ${x.k+1}: ${esc(x.title.length>48?x.title.slice(0,48)+"…":x.title)}</span></div>${sample?`<button class="btn sm" data-sumup="${x.k}">Recap this part</button>`:`<p class="meta" style="margin:0">Open Paper Lab in Claude to get a recap of each part.</p>`}</div>`;
+  if(rc)return `<div class="recap" data-rk="${x.k}"><div class="rlab"><span>Recap · part ${x.k+1}</span><button class="lnk" data-sumup="${x.k}" ${sample?"":"hidden"}>Redo</button></div><div class="mdbody">${md(rc)}</div>${foldBtn(x)}</div>`;
+  return `<div class="recap none" data-rk="${x.k}"><div class="rlab"><span>End of part ${x.k+1}: ${esc(x.title.length>48?x.title.slice(0,48)+"…":x.title)}</span></div>${sample?`<button class="btn sm" data-sumup="${x.k}">Recap this part</button>`:`<p class="meta" style="margin:0">Open Paper Lab in Claude to get a recap of each part.</p>`}${foldBtn(x)}</div>`;
+}
+function foldBtn(x){return `<button class="btn sm foldb" data-fold="${x.k}">Fold this part</button>`}
+function autoFold(){try{return localStorage.getItem("pl_autofold")!=="0"}catch(e){return true}}
+function foldKeep(p,k){ // fold part k without the page jumping
+  const next=$("#part"+(k+1))||$("#article details");const before=next?next.getBoundingClientRect().top:0;
+  setShut(p,k,true);
+  if(next){const d=next.getBoundingClientRect().top-before;if(d)scrollBy(0,d)}
 }
 function articleHtml(p,flash){
   const s=st(p.id),hls=s.hl||[],refs=[],seen=new Set(s.seen||[]),segs=segsOf();
@@ -208,7 +215,7 @@ function articleHtml(p,flash){
 <h2 class="parth" ${hb?`id="sec${x.head}" data-b="${x.head}" data-pg="${hb.pg}"`:""}><button data-fold="${x.k}" aria-expanded="${!shut}"><span class="pn">${x.k+1}</span><span class="pt">${esc(x.title)}</span><span class="pm">${read?"Read · ":""}${mins} min</span><span class="chev" aria-hidden="true"></span></button></h2>
 <div class="partb">${inner}</div>${recapHtml(p,x)}</section>`}).join("");
   const det=refs.length?`<details><summary>References (${refs.length})</summary>${refs.join("")}</details>`:"";
-  const tools=segs.length>1?`<div class="parttools"><span class="meta">${segs.length} parts · <span id="readcount">${segs.filter(x=>seen.has(x.key)).length}</span> read</span><button class="btn sm" data-foldall="read">Fold what I've read</button><button class="btn sm" data-foldall="all">Fold all</button><button class="btn sm" data-foldall="none">Open all</button>${sample?`<button class="btn sm" id="recapall">Recap every part</button>`:""}</div>`:"";
+  const tools=segs.length>1?`<div class="parttools"><span class="meta">${segs.length} parts · <span id="readcount">${segs.filter(x=>seen.has(x.key)).length}</span> read</span><button class="btn sm" data-foldall="read">Fold what I've read</button><button class="btn sm" data-foldall="all">Fold all</button><button class="btn sm" data-foldall="none">Open all</button>${sample?`<button class="btn sm" id="recapall">Recap every part</button>`:""}<label class="chk"><input type="checkbox" id="autofold" ${autoFold()?"checked":""}> Fold parts as I finish them</label></div>`:"";
   return `<article class="article" id="article">${R.blocks.length?tools+out+det:`<p class="empty">This PDF has no selectable text (it may be scanned). Switch to Pages to read it.</p>`}</article>`;
 }
 function setShut(p,k,v){
@@ -225,7 +232,7 @@ function markSeen(p,k){
   renderRail(p);
 }
 function goPart(p,k){
-  const x=segsOf()[k];if(!x)return;if(isShut(p,x))setShut(p,k,false);
+  jumpAt=Date.now();const x=segsOf()[k];if(!x)return;if(isShut(p,x))setShut(p,k,false);
   const el=$("#part"+k);if(el)el.scrollIntoView({block:"start",behavior:reduce?"auto":"smooth"});
 }
 async function recapPart(p,k,btn){
@@ -263,7 +270,7 @@ ${todo.map(x=>`=== PART ${x.k+1}: ${x.title} ===\n${segText(x).slice(0,per)}`).j
 }
 
 /* -------- the rail: a map of the parts along the edge of the screen -------- */
-let railScroll=null,partIO=null;
+let railScroll=null,partIO=null,jumpAt=0;const wasIn=new Set();
 function curPart(){const secs=[...document.querySelectorAll("#article .part")];let k=0;for(const s of secs){if(s.getBoundingClientRect().top<160)k=+s.dataset.part;else break}return k}
 function renderRail(p){
   const rail=$("#rail");if(!rail)return;
@@ -287,13 +294,21 @@ function wireRail(p){
 function wireParts(p){
   const box=$("#rview");if(!box)return;
   box.onclick=e=>{
-    const f=e.target.closest("[data-fold]");if(f){const k=+f.dataset.fold;setShut(p,k,!isShut(p,segsOf()[k]));if(isShut(p,segsOf()[k])){const el=$("#part"+k);if(el&&el.getBoundingClientRect().top<0)el.scrollIntoView({block:"start"})}return}
+    const f=e.target.closest("[data-fold]");if(f){const k=+f.dataset.fold,shut=!isShut(p,segsOf()[k]);setShut(p,k,shut);if(shut){markSeen(p,k);const el=$("#part"+k);if(el&&el.getBoundingClientRect().top<120)el.scrollIntoView({block:"start"})}return}
     const fa=e.target.closest("[data-foldall]");if(fa){const how=fa.dataset.foldall,seen=new Set(st(p.id).seen||[]);segsOf().forEach(x=>setShut(p,x.k,how==="all"?true:how==="none"?false:seen.has(x.key)));if(how==="read"&&!seen.size)toast("Nothing marked read yet. Parts count as read when you reach their end.");return}
     const su=e.target.closest("[data-sumup]");if(su){recapPart(p,+su.dataset.sumup,su);return}
     if(e.target.closest("#recapall")){recapAll(p,e.target.closest("#recapall"));return}
   };
-  if(partIO)partIO.disconnect();
-  partIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const k=+e.target.dataset.rk,sec=$("#part"+k);if(sec&&!sec.classList.contains("shut"))markSeen(p,k)}}),{rootMargin:"0px 0px -15% 0px"});
+  const af=$("#autofold");if(af)af.onchange=()=>{try{localStorage.setItem("pl_autofold",af.checked?"1":"0")}catch(e){}toast(af.checked?"Parts fold when you scroll past their end":"Parts stay open")};
+  if(partIO)partIO.disconnect();wasIn.clear();
+  partIO=new IntersectionObserver(es=>es.forEach(e=>{
+    const k=+e.target.dataset.rk,sec=$("#part"+k);if(!sec||sec.classList.contains("shut"))return;
+    if(Date.now()-jumpAt<1500){wasIn.delete(k);return} // jumping past parts doesn't count as reading them
+    if(e.isIntersecting){wasIn.add(k);markSeen(p,k);return}
+    if(!wasIn.has(k))return;wasIn.delete(k);
+    // the end of the part has just scrolled off the top: you've moved past it
+    if(e.rootBounds&&e.boundingClientRect.bottom<=e.rootBounds.top+1&&autoFold()){markSeen(p,k);foldKeep(p,k)}
+  }),{rootMargin:"-120px 0px -15% 0px"});
   box.querySelectorAll(".recap").forEach(el=>partIO.observe(el));
   if(railScroll)removeEventListener("scroll",railScroll);
   let tick=0,last=-1;railScroll=()=>{if(tick)return;tick=requestAnimationFrame(()=>{tick=0;const c=curPart();if(c!==last){last=c;$("#rail")?.querySelectorAll("[data-rail]").forEach(b=>b.classList.toggle("c",+b.dataset.rail===c))}})};
@@ -342,7 +357,7 @@ async function showText(p,flash){
   const hs=R.blocks.map((b,i)=>[b,i]).filter(([b])=>b.k==="h"&&!b.refsHead&&!b.refs);
   $("#toc").innerHTML=hs.slice(0,80).map(([b,i])=>`<a href="#${esc(p.id)}-read" data-sec="${i}" class="${b.lvl===3?"sub2":""}">${esc(b.t.length>60?b.t.slice(0,60)+"…":b.t)}</a>`).join("");
   const sel=$("#tocsel");sel.innerHTML=`<option value="">Contents</option>`+hs.slice(0,80).map(([b,i])=>`<option value="${i}">${esc((b.lvl===3?"  ":"")+(b.t.length>50?b.t.slice(0,50)+"…":b.t))}</option>`).join("");
-  const go=i=>{if(openPartOf(p,+i)){const x=segOfBlock(+i);setShut(p,x.k,false)}const el=document.getElementById("sec"+i);if(el)el.scrollIntoView({behavior:reduce?"auto":"smooth"})};
+  const go=i=>{jumpAt=Date.now();if(openPartOf(p,+i)){const x=segOfBlock(+i);setShut(p,x.k,false)}const el=document.getElementById("sec"+i);if(el)el.scrollIntoView({behavior:reduce?"auto":"smooth"})};
   document.querySelectorAll("[data-sec]").forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.sec)});
   sel.onchange=()=>{if(sel.value)go(sel.value);sel.value=""};
   if(tocIO)tocIO.disconnect();
