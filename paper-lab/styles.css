@@ -177,7 +177,8 @@ dl.terms dt{font-weight:600}dl.terms dd{margin:0;color:var(--mute)}
 .rbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;margin-bottom:6px}
 .reader{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:1000px){.reader{grid-template-columns:minmax(0,1fr) 360px}.rside{position:sticky;top:130px;max-height:calc(100vh - 146px);align-self:start}.fab,.rclose{display:none!important}}
-@media(min-width:1240px){.reader.text{grid-template-columns:200px minmax(0,1fr) 360px}.toc{display:block!important}}
+@media(min-width:1240px){.reader.text{grid-template-columns:200px minmax(0,1fr) 360px}.reader.text .toc{display:block!important}}
+.reader.pages .toc{display:none!important}
 .toc{display:none;position:sticky;top:130px;align-self:start;max-height:calc(100vh - 150px);overflow:auto;font-size:14px}
 .toc a{display:block;text-decoration:none;color:var(--mute);padding:5px 0 5px 10px;border-left:2px solid var(--line);line-height:1.35}
 .toc a.sub2{padding-left:22px;font-size:13px}
@@ -194,7 +195,7 @@ dl.terms dt{font-weight:600}dl.terms dd{margin:0;color:var(--mute)}
 mark.hl{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 mark.flash{background:color-mix(in srgb,var(--tc) 30%,transparent);color:inherit;border-radius:3px;animation:fl 2.4s ease-out}
 @keyframes fl{from{box-shadow:0 0 0 6px color-mix(in srgb,var(--tc) 35%,transparent)}to{box-shadow:0 0 0 0 transparent}}
-#rpages{overflow-x:auto;display:grid;gap:14px;justify-items:center;padding:6px 0 14px}
+#rpages{overflow-x:auto;display:grid;gap:14px;justify-items:safe center;justify-content:safe center;padding:6px 0 14px}
 .pg{position:relative;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 10px 30px -12px rgba(0,0,0,.25);border-radius:4px;overflow:hidden}
 .pg canvas{position:absolute;inset:0;background:#fff;touch-action:auto}
 .textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;-webkit-text-size-adjust:none;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:2}
