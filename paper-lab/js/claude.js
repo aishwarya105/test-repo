@@ -1,19 +1,19 @@
 /* ---------------- Claude: tutor ---------------- */
-function context(p){
-  const notes=(st(p.id).notes||"").slice(0,2000);
-  return `You are a patient, precise tutor helping a reader who has a computer science degree and is new to AI research read papers. Be concrete, use small examples, keep answers under about 350 words unless asked for more, and use short headings or bullet lists where they help. Use plain text with **bold** and \`code\` only; write equations in plain text. If you are not sure about a detail of the paper, say so.
+function context(p,search){
+  const notes=search?"":(st(p.id).notes||"").slice(0,2000);
+  return `You are a patient, precise tutor helping a reader who has a computer science degree and is new to AI research read papers. Be concrete, use small examples, explain simply before adding detail, keep answers under about 350 words unless asked for more, and use short headings or bullet lists where they help. Use plain text with **bold** and \`code\` only; write equations in plain text. If you are not sure about a detail of the paper, say so.
 
 Paper: "${p.t}"${p.a?` by ${p.a}`:""}${p.y?` (${p.y})`:""}${p.arxiv?`, arXiv ${p.arxiv}`:""}.
 Summary: ${p.tldr||"(none yet)"}
-${notes?`The reader's notes so far:\n${notes}\n`:""}`;
+${notes?`The reader's notes so far:\n${notes}\n`:""}${search?"You can search the web. Search when it helps: to explain a term, method, dataset or earlier paper the passage relies on, or to say what later work found. Say briefly what you found and from where. Don't search for things you already know well.\n":""}`;
 }
 let askAbort=null;
 function wireAsk(p){
   const form=$("#askform"),q=$("#askq"),pa=$("#passage");
-  q.oninput=()=>drafts["askq_"+p.id]=q.value;if(pa)pa.oninput=()=>drafts["passage_"+p.id]=pa.value;
+  q.oninput=()=>drafts["askq_"+p.id]=q.value;const sw=$("#askweb");if(sw)sw.onchange=()=>drafts.askweb=sw.checked;if(pa)pa.oninput=()=>drafts["passage_"+p.id]=pa.value;
   form.onsubmit=e=>{e.preventDefault();const text=q.value.trim(),pass=pa?pa.value.trim():"";if(!text&&!pass)return;
     const full=(pass?`Passage from the paper:\n"""${pass}"""\n\n`:"")+(text||"What does this passage mean? Explain it simply, then with an analogy.");
-    ask(p,full,(pass?"[passage] ":"")+(text||"What does this passage mean?"));q.value="";if(pa)pa.value="";drafts["askq_"+p.id]="";drafts["passage_"+p.id]=""};
+    const sw=$("#askweb");ask(p,full,(pass?"[passage] ":"")+(text||"What does this passage mean?"),{search:!!(sw&&sw.checked)});q.value="";if(pa)pa.value="";drafts["askq_"+p.id]="";drafts["passage_"+p.id]=""};
   document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{const [q_,l]=MODES[+b.dataset.mode];ask(p,q_,l)});
   const c=$("#askclear");if(c)c.onclick=()=>{chats[p.id]=[];render()};
   wireSaveMsg(p);
@@ -21,24 +21,26 @@ function wireAsk(p){
 function wireSaveMsg(p){
   document.querySelectorAll("[data-savemsg]").forEach(b=>b.onclick=()=>{
     const m=(chats[p.id]||[])[+b.dataset.savemsg];if(!m)return;
-    const add=`--- From the tutor, ${new Date().toLocaleDateString()} ---\n${m.content.trim()}\n`;
+    const add=`--- From the tutor, ${new Date().toLocaleDateString()} ---\n${m.content.trim()}\n${(m.src||[]).length?"Sources:\n"+m.src.map(x=>`- ${x.title}: ${x.url}`).join("\n")+"\n":""}`;
     if(appendNote(p,add)){b.textContent="Saved";b.disabled=true;toast("Added to this paper's notes")}
   });
 }
-async function ask(p,question,show){
+async function ask(p,question,show,o){
+  const search=!!(o&&o.search&&canSearch);
   if(!sample){toast("The tutor works when Paper Lab is open in Claude");return}
   if(askAbort)askAbort.abort();
   const c=chats[p.id]=chats[p.id]||[];
   c.push({role:"user",content:question,show});
-  const msgs=c.map((m,i)=>({role:m.role,content:i===0?context(p)+"\nQuestion: "+m.content:m.content}));
+  const msgs=c.map((m,i)=>({role:m.role,content:i===0?context(p,search)+"\nQuestion: "+m.content:m.content}));
   const chat=$("#chat");if(!chat)return;if(c.length===1)chat.innerHTML="";
-  chat.insertAdjacentHTML("beforeend",`<div class="msg me">${esc(show)}</div><div class="msg" id="pending"><div class="mdbody">Thinking…</div></div>`);
+  chat.insertAdjacentHTML("beforeend",`<div class="msg me">${esc(show)}</div><div class="msg" id="pending"><div class="mdbody">${search?"Thinking, and searching the web if it helps…":"Thinking…"}</div></div>`);
   const pend=$("#pending .mdbody");pend.scrollIntoView({block:"nearest",behavior:"smooth"});
   const send=$("#asksend");if(send)send.disabled=true;
   askAbort=new AbortController();
   try{
-    const r=await sample(msgs,{cache:false,modelTier:"default",signal:askAbort.signal,onText:({text})=>{if(text&&pend.isConnected)pend.innerHTML=md(text)}});
-    c.push({role:"assistant",content:r.text||""});
+    const r=await sample(msgs,{cache:false,modelTier:"default",webSearch:search||undefined,signal:askAbort.signal,onText:({text})=>{if(text&&pend.isConnected)pend.innerHTML=md(text)}});
+    const src=(r.sources||[]).filter(x=>x&&/^https?:\/\//i.test(String(x.url))).map(x=>({url:String(x.url).slice(0,500),title:String(x.title||x.url).slice(0,200)}));
+    const seen=new Set();c.push({role:"assistant",content:r.text||"",src:src.filter(x=>!seen.has(x.url)&&seen.add(x.url)).slice(0,8)});
   }catch(e){
     c.pop();
     const msg=e&&e.code==="rate_limited"?"Claude is busy right now. Wait a minute and try again.":e&&e.code==="not_granted"?"Claude access wasn't allowed for this page.":e&&e.name==="AbortError"?"Stopped.":"Something went wrong asking Claude. Try again.";

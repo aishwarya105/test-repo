@@ -190,7 +190,8 @@ function askHtml(p){
 }
 function msgHtml(m,i){
   if(m.role==="user")return `<div class="msg me">${esc(m.show||m.content)}</div>`;
-  return `<div class="msg" data-i="${i}"><div class="mdbody">${md(m.content)}</div><div class="acts"><button class="btn sm" data-savemsg="${i}">Save to notes</button></div></div>`;
+  const src=(m.src||[]).filter(x=>/^https?:\/\//i.test(x.url));
+  return `<div class="msg" data-i="${i}"><div class="mdbody">${md(m.content)}</div>${src.length?`<div class="srcs"><span class="meta">Sources from the web</span>${src.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}<span>${esc((x.url.match(/^https?:\/\/([^/]+)/i)||[])[1]||"")}</span></a>`).join("")}</div>`:""}<div class="acts"><button class="btn sm" data-savemsg="${i}">Save to notes</button></div></div>`;
 }
 
 /* ---------------- Wiring after render ---------------- */

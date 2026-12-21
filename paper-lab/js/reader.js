@@ -148,14 +148,15 @@ ${s.pdf?`<label class="btn sm">Replace PDF<input type="file" accept="application
 <div id="rview">${hasSrc?`<div style="text-align:center;padding:50px 0"><p class="meta" id="rprog">Opening the PDF…</p><div class="prog1"><b id="rprogb"></b></div></div>`:getPdfPanel(p)}</div>
 <aside class="rside" id="rside" aria-label="Tutor, highlights and notes">
 <div class="controls" style="justify-content:space-between"><div class="seg" role="group" aria-label="Side panel"><button data-side="tutor" aria-pressed="true">Tutor</button><button data-side="hl" aria-pressed="false">Highlights</button><button data-side="notes" aria-pressed="false">Notes</button></div><button class="btn sm rclose" id="rclose">Close</button></div>
-<div id="side-tutor" style="display:grid;gap:12px"><p class="meta" style="margin:0">Select any text to explain it, get an analogy, highlight it or quote it in your notes.</p>
+<div id="side-tutor" style="display:grid;gap:12px"><p class="meta" style="margin:0">Select any text and tap Explain for a simple explanation<span class="needsearch" ${canSearch?"":"hidden"}>, or Look it up to have Claude search the web first</span>. You can also get an analogy, highlight it or quote it in your notes.</p>
+<label class="chk needsearch" ${canSearch?"":"hidden"}><input type="checkbox" id="explainweb" ${drafts.explainWeb!==false?"checked":""}> Let Explain search the web when it helps</label>
 <div class="chat" id="chat">${c.map((m,i)=>msgHtml(m,i)).join("")}</div>
-<form id="askform" class="controls"><input id="askq" type="text" placeholder="Ask about this paper" value="${esc(drafts["askq_"+p.id]||"")}" style="flex:1 1 160px" aria-label="Question"><button class="btn pri" id="asksend">Ask</button></form></div>
+<form id="askform" class="controls"><input id="askq" type="text" placeholder="Ask about this paper" value="${esc(drafts["askq_"+p.id]||"")}" style="flex:1 1 160px" aria-label="Question"><button class="btn pri" id="asksend">Ask</button><label class="chk needsearch" ${canSearch?"":"hidden"}><input type="checkbox" id="askweb" ${drafts.askweb?"checked":""}> Search the web</label></form></div>
 <div id="side-hl" hidden></div>
 <div id="side-notes" hidden><textarea id="notes-ta" class="note-ta" style="min-height:260px" placeholder="${ready?"Your notes on this paper":"Loading your notes…"}" ${ready?"":"disabled"} aria-label="Notes">${esc(s.notes||"")}</textarea><p class="meta" id="notestat"></p></div>
 </aside></div>
 <button class="btn pri fab" id="rfab">Tutor &amp; notes</button>
-<div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="analogy">Analogy</button><button data-sel="hl">Highlight</button><button data-sel="note">Quote in notes</button></div>`;
+<div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="web" class="needsearch" ${canSearch?"":"hidden"}>Look it up</button><button data-sel="analogy">Analogy</button><button data-sel="hl">Highlight</button><button data-sel="note">Quote in notes</button></div>`;
 }
 function markup(t,hls,flash){
   const rs=[];
@@ -269,9 +270,14 @@ function openSide(which){
 }
 function askPassage(p,t,n,kind){
   const short=t.length>70?t.slice(0,70)+"…":t;
-  const task=kind==="explain"?"Explain what this passage means in plain language, define every term and symbol in it, and say why it matters for the paper's argument.":"Give an everyday analogy for what this passage describes, then say where the analogy breaks down.";
-  ask(p,`Passage from page ${n} of the paper (exact text from the PDF):\n"""${t}"""\n\n${task}`,(kind==="explain"?"Explain: ":"Analogy for: ")+"“"+short+"”");
+  const tasks={
+    explain:"Explain this passage simply, as if to a smart friend outside the field. Start with one plain sentence saying what it means. Then define each term, symbol or acronym in it in a few words, give a quick analogy or tiny example, and end with one line on why it matters for the paper. Keep it short.",
+    analogy:"Give an everyday analogy for what this passage describes, then say where the analogy breaks down.",
+    web:"Search the web to explain this passage. Find what its key terms, methods, datasets or cited earlier work actually are, and anything important later work found about this claim. Then explain the passage simply in light of what you found, saying what each fact comes from. Keep it short."};
+  const lab={explain:"Explain: ",analogy:"Analogy for: ",web:"Look up: "}[kind];
+  ask(p,`Passage from page ${n} of the paper (exact text from the PDF):\n"""${t}"""\n\n${tasks[kind]}`,lab+"“"+short+"”",{search:kind==="web"||(kind==="explain"&&explainWeb())});
 }
+function explainWeb(){return canSearch&&drafts.explainWeb!==false}
 function appendNote(p,add){const prev=(st(p.id).notes||"").trimEnd(),v=(prev?prev+"\n\n":"")+add;if(!save(p.id,{notes:v},0))return false;const ta=$("#notes-ta");if(ta)ta.value=v;return true}
 function wireNotes(p){const ta=$("#notes-ta"),stat=$("#notestat");if(!ta)return;ta.oninput=()=>{save(p.id,{notes:ta.value},800);stat.textContent="Saving…";clearTimeout(ta._t);ta._t=setTimeout(()=>stat.textContent=mode==="db"?"Saved and synced.":"Saved on this device.",1300)}}
 
@@ -310,6 +316,7 @@ function showView(p){
 /* -------- wiring -------- */
 function wireReader(p){
   wireGet(p);wireAsk(p);wireNotes(p);renderHl(p);
+  const ew=$("#explainweb");if(ew)ew.onchange=()=>drafts.explainWeb=ew.checked;
   document.querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>openSide(b.dataset.side));
   $("#rfab").onclick=()=>openSide("tutor");$("#rclose").onclick=()=>$("#rside").classList.remove("open");
   document.querySelectorAll("[data-rmode]").forEach(b=>b.onclick=()=>{if(readMode===b.dataset.rmode)return;setReadMode(b.dataset.rmode);rerenderKeep()});

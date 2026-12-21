@@ -89,6 +89,7 @@ async function initDb(){
 async function initSample(){
   claude.use("assets").then(a=>{assets=a;if(cur.view==="paper"&&cur.tab==="read"&&!R&&!st(cur.id).pdf)rerenderKeep()}).catch(()=>{});
   try{sample=await claude.use("sample");if(sample&&sample.limits){const l=await sample.limits();canSearch=!!(l&&l.webSearch)}}catch(e){sample=null}
+  document.querySelectorAll(".needsearch").forEach(e=>e.hidden=!canSearch);
   if(cur.view==="path"||(cur.view==="paper"&&(cur.tab==="ask"||cur.tab==="related")))rerenderKeep();
 }
 
