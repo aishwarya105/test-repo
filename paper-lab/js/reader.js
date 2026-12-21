@@ -156,6 +156,7 @@ ${s.pdf?`<label class="btn sm">Replace PDF<input type="file" accept="application
 <div id="side-notes" hidden><textarea id="notes-ta" class="note-ta" style="min-height:260px" placeholder="${ready?"Your notes on this paper":"Loading your notes…"}" ${ready?"":"disabled"} aria-label="Notes">${esc(s.notes||"")}</textarea><p class="meta" id="notestat"></p></div>
 </aside></div>
 <button class="btn pri fab" id="rfab">Tutor &amp; notes</button>
+<nav class="rail" id="rail" hidden aria-label="Parts of the paper"></nav><div class="railtip" id="railtip" hidden></div>
 <div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="web" class="needsearch" ${canSearch?"":"hidden"}>Look it up</button><button data-sel="analogy">Analogy</button><button data-sel="hl">Highlight</button><button data-sel="note">Quote in notes</button></div>`;
 }
 function markup(t,hls,flash){
@@ -166,19 +167,138 @@ function markup(t,hls,flash){
   for(const [a,b,c] of rs){if(a<pos)continue;out+=esc(t.slice(pos,a))+`<mark class="${c}">`+esc(t.slice(a,b))+"</mark>";pos=b}
   return out+esc(t.slice(pos));
 }
+/* -------- parts: foldable segments with recaps -------- */
+function segsOf(){
+  if(R.segs)return R.segs;
+  const body=R.blocks.map((b,i)=>[b,i]).filter(([b])=>!b.refs&&!b.refsHead);
+  const hs=body.filter(([b])=>b.k==="h");const top=hs.length?Math.min(...hs.map(([b])=>b.lvl)):2;
+  let segs=[],cs=null;
+  for(const [b,i] of body){
+    if((b.k==="h"&&b.lvl===top)||!cs){cs={title:b.k==="h"&&b.lvl===top?b.t:"Opening",head:b.k==="h"&&b.lvl===top?i:-1,idx:[],chars:0,pg:b.pg};segs.push(cs)}
+    cs.idx.push(i);if(b.k!=="h")cs.chars+=b.t.length;
+  }
+  // a short opening (title, authors) joins the next part
+  if(segs.length>1&&segs[0].head<0&&segs[0].chars<600){const o=segs.shift();segs[0].pre=o.idx;segs[0].chars+=o.chars}
+  // no usable headings: one part per page
+  if(segs.length<2){segs=[];let last=0;for(const [b,i] of body){if(b.pg!==last||!segs.length){segs.push({title:"Page "+b.pg,head:-1,idx:[],chars:0,pg:b.pg,bypage:1});last=b.pg}const c=segs[segs.length-1];c.idx.push(i);if(b.k!=="h")c.chars+=b.t.length}}
+  segs.forEach((x,k)=>{x.k=k;x.key=k+":"+String(x.title).toLowerCase().replace(/[^a-z0-9]+/g," ").trim().slice(0,50)});
+  return R.segs=segs;
+}
+function segOfBlock(bi){const segs=segsOf();return segs.find(x=>(x.pre||[]).includes(bi)||x.idx.includes(bi))}
+function segText(x){return (x.pre||[]).concat(x.idx).map(i=>R.blocks[i]).map(b=>b.k==="h"?"\n## "+b.t:b.t).join("\n")}
+function shutMap(p){return drafts["shut_"+p.id]=drafts["shut_"+p.id]||{}}
+function isShut(p,x){const m=shutMap(p);return m[x.k]!==undefined?m[x.k]:false}
+function recapHtml(p,x){
+  const rc=(st(p.id).recap||{})[x.key];
+  if(rc)return `<div class="recap" data-rk="${x.k}"><div class="rlab"><span>Recap · part ${x.k+1}</span><button class="lnk" data-sumup="${x.k}" ${sample?"":"hidden"}>Redo</button></div><div class="mdbody">${md(rc)}</div></div>`;
+  return `<div class="recap none" data-rk="${x.k}"><div class="rlab"><span>End of part ${x.k+1}: ${esc(x.title.length>48?x.title.slice(0,48)+"…":x.title)}</span></div>${sample?`<button class="btn sm" data-sumup="${x.k}">Recap this part</button>`:`<p class="meta" style="margin:0">Open Paper Lab in Claude to get a recap of each part.</p>`}</div>`;
+}
 function articleHtml(p,flash){
-  const hls=st(p.id).hl||[],out=[],refs=[];let lastPg=0;
-  R.blocks.forEach((b,i)=>{
-    const fl=flash&&flash.b===i?flash.t:null;
-    if(b.refs&&b.k==="p"){refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,fl)}</p>`);return}
-    if(b.k==="title"){out.push(`<div class="ptitle" data-b="${i}">${esc(b.t)}</div>`);return}
-    if(b.k==="h"){if(b.refsHead){out.push("\u0000REFS");return}out.push(`<h${b.lvl} id="sec${i}" data-b="${i}" data-pg="${b.pg}">${esc(b.t)}</h${b.lvl}>`);return}
-    if(lastPg&&b.pg!==lastPg)out.push(`<span class="pgmark">Page ${b.pg}</span>`);lastPg=b.pg;
-    out.push(`<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl)}</p>`);
-  });
-  let h=out.join("");const det=refs.length?`<details><summary>References (${refs.length})</summary>${refs.join("")}</details>`:"";
-  h=h.includes("\u0000REFS")?h.replace("\u0000REFS",det):h+det;
-  return `<article class="article" id="article">${h||`<p class="empty">This PDF has no selectable text (it may be scanned). Switch to Pages to read it.</p>`}</article>`;
+  const s=st(p.id),hls=s.hl||[],refs=[],seen=new Set(s.seen||[]),segs=segsOf();
+  const blk=(i)=>{const b=R.blocks[i],fl=flash&&flash.b===i?flash.t:null;
+    if(b.k==="title")return `<div class="ptitle" data-b="${i}">${esc(b.t)}</div>`;
+    if(b.k==="h")return `<h${b.lvl} id="sec${i}" data-b="${i}" data-pg="${b.pg}">${esc(b.t)}</h${b.lvl}>`;
+    return `<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl)}</p>`};
+  R.blocks.forEach((b,i)=>{if(b.refs&&b.k==="p")refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,flash&&flash.b===i?flash.t:null)}</p>`)});
+  const out=segs.map(x=>{
+    const shut=isShut(p,x),read=seen.has(x.key),mins=Math.max(1,Math.round(x.chars/5/230));
+    let lastPg=0;const inner=(x.pre||[]).concat(x.idx).filter(i=>i!==x.head).map(i=>{const b=R.blocks[i];let m="";if(b.k==="p"&&!x.bypage){if(lastPg&&b.pg!==lastPg)m=`<span class="pgmark">Page ${b.pg}</span>`;lastPg=b.pg}return m+blk(i)}).join("");
+    const hb=x.head>=0?R.blocks[x.head]:null;
+    return `<section class="part${shut?" shut":""}${read?" read":""}" id="part${x.k}" data-part="${x.k}">
+<h2 class="parth" ${hb?`id="sec${x.head}" data-b="${x.head}" data-pg="${hb.pg}"`:""}><button data-fold="${x.k}" aria-expanded="${!shut}"><span class="pn">${x.k+1}</span><span class="pt">${esc(x.title)}</span><span class="pm">${read?"Read · ":""}${mins} min</span><span class="chev" aria-hidden="true"></span></button></h2>
+<div class="partb">${inner}</div>${recapHtml(p,x)}</section>`}).join("");
+  const det=refs.length?`<details><summary>References (${refs.length})</summary>${refs.join("")}</details>`:"";
+  const tools=segs.length>1?`<div class="parttools"><span class="meta">${segs.length} parts · <span id="readcount">${segs.filter(x=>seen.has(x.key)).length}</span> read</span><button class="btn sm" data-foldall="read">Fold what I've read</button><button class="btn sm" data-foldall="all">Fold all</button><button class="btn sm" data-foldall="none">Open all</button>${sample?`<button class="btn sm" id="recapall">Recap every part</button>`:""}</div>`:"";
+  return `<article class="article" id="article">${R.blocks.length?tools+out+det:`<p class="empty">This PDF has no selectable text (it may be scanned). Switch to Pages to read it.</p>`}</article>`;
+}
+function setShut(p,k,v){
+  shutMap(p)[k]=v;const sec=$("#part"+k);if(!sec)return;
+  sec.classList.toggle("shut",v);const b=sec.querySelector("[data-fold]");if(b)b.setAttribute("aria-expanded",!v);
+  renderRail(p);
+}
+function openPartOf(p,bi){const x=segOfBlock(bi);if(x&&isShut(p,x)){shutMap(p)[x.k]=false;return true}return false}
+function markSeen(p,k){
+  const x=segsOf()[k];if(!x)return;const seen=st(p.id).seen||[];if(seen.includes(x.key))return;
+  if(!ready)return;save(p.id,{seen:seen.concat(x.key).slice(-400)},1500);
+  const sec=$("#part"+k);if(sec){sec.classList.add("read");const pm=sec.querySelector(".pm");if(pm&&!/^Read/.test(pm.textContent))pm.textContent="Read · "+pm.textContent}
+  const rc=$("#readcount");if(rc)rc.textContent=segsOf().filter(y=>(st(p.id).seen||[]).includes(y.key)).length;
+  renderRail(p);
+}
+function goPart(p,k){
+  const x=segsOf()[k];if(!x)return;if(isShut(p,x))setShut(p,k,false);
+  const el=$("#part"+k);if(el)el.scrollIntoView({block:"start",behavior:reduce?"auto":"smooth"});
+}
+async function recapPart(p,k,btn){
+  const x=segsOf()[k];if(!x||!sample)return;
+  const box=document.querySelector(`[data-rk="${k}"]`);if(btn)btn.disabled=true;
+  const live=box&&(box.querySelector(".mdbody")||box.appendChild(Object.assign(document.createElement("div"),{className:"mdbody"})));
+  if(live)live.textContent="Summing up…";
+  try{
+    const r=await sample(`Here is part ${k+1} ("${x.title}") of the research paper "${p.t}", exact text extracted from the PDF (equations may be garbled):
+"""${segText(x).slice(0,9000)}"""
+
+The reader has just finished reading this part. Write a short recap so they remember what it said: 2 to 4 bullet points starting with "- ", each one plain-language line, the most important point first, keeping any key numbers. No heading or intro line.`,{modelTier:"default",onText:({text})=>{if(text&&live&&live.isConnected)live.innerHTML=md(text)}});
+    const t=String(r.text||"").trim().slice(0,1500);if(!t)throw 0;
+    save(p.id,{recap:Object.assign({},st(p.id).recap||{},{[x.key]:t})},0);
+  }catch(e){if(live)live.textContent=e&&e.code==="rate_limited"?"Claude is busy. Try again in a minute.":"Couldn't make a recap. Try again.";if(btn)btn.disabled=false;return}
+  if(box&&box.isConnected)box.outerHTML=recapHtml(p,x);
+}
+async function recapAll(p,btn){
+  if(!sample)return;const segs=segsOf(),have=st(p.id).recap||{};
+  const todo=segs.filter(x=>!have[x.key]);if(!todo.length){toast("Every part already has a recap");return}
+  btn.disabled=true;const was=btn.textContent;btn.textContent="Summing up…";
+  const per=Math.max(1500,Math.floor(60000/todo.length));
+  try{
+    const v=await sample.json(`Below are parts of the research paper "${p.t}", exact text extracted from the PDF (equations may be garbled). For each part, write a short recap for a reader who has just read it, so they remember what it said: 2 to 4 bullet points, each starting with "- " and one plain-language line, most important point first, keeping key numbers.
+Return JSON only: {"recaps":[{"part": <part number>, "recap": "- ...\n- ..."}]}
+
+${todo.map(x=>`=== PART ${x.k+1}: ${x.title} ===\n${segText(x).slice(0,per)}`).join("\n\n")}`,{modelTier:"default"});
+    const add={};for(const r of (v&&Array.isArray(v.recaps)?v.recaps:[])){const x=segs[(+r.part|0)-1];if(x&&r.recap&&todo.includes(x))add[x.key]=String(r.recap).trim().slice(0,1500)}
+    if(!Object.keys(add).length)throw 0;
+    save(p.id,{recap:Object.assign({},st(p.id).recap||{},add)},0);
+    for(const x of segs){const b=document.querySelector(`[data-rk="${x.k}"]`);if(b&&add[x.key])b.outerHTML=recapHtml(p,x)}
+    toast(`Recaps ready for ${Object.keys(add).length} parts`);
+  }catch(e){toast(e&&e.code==="rate_limited"?"Claude is busy. Try again in a minute.":"Couldn't make the recaps. Try again.")}
+  btn.disabled=false;btn.textContent=was;
+}
+
+/* -------- the rail: a map of the parts along the edge of the screen -------- */
+let railScroll=null,partIO=null;
+function curPart(){const secs=[...document.querySelectorAll("#article .part")];let k=0;for(const s of secs){if(s.getBoundingClientRect().top<160)k=+s.dataset.part;else break}return k}
+function renderRail(p){
+  const rail=$("#rail");if(!rail)return;
+  if(readMode!=="text"||!R||!R.blocks||segsOf().length<2){rail.hidden=true;return}
+  const segs=segsOf(),seen=new Set(st(p.id).seen||[]),c=curPart();
+  rail.hidden=false;
+  rail.innerHTML=segs.map(x=>`<button data-rail="${x.k}" style="flex-grow:${Math.max(1,Math.round(Math.sqrt(x.chars)))}" class="${seen.has(x.key)?"r ":""}${x.k===c?"c ":""}${isShut(p,x)?"s":""}" aria-label="Part ${x.k+1}: ${esc(x.title)}${seen.has(x.key)?", read":""}"><i></i></button>`).join("");
+}
+function wireRail(p){
+  const rail=$("#rail"),tip=$("#railtip");if(!rail)return;
+  const pick=y=>{let best=null;rail.querySelectorAll("[data-rail]").forEach(b=>{const r=b.getBoundingClientRect();if(y>=r.top-2&&y<=r.bottom+2)best=+b.dataset.rail});return best};
+  const show=(k,y)=>{const x=segsOf()[k];if(!x){tip.hidden=true;return}tip.hidden=false;tip.textContent=`${k+1} · ${x.title}`;tip.style.top=Math.max(70,Math.min(innerHeight-60,y-18))+"px";rail.querySelectorAll("[data-rail]").forEach(b=>b.classList.toggle("h",+b.dataset.rail===k))};
+  let drag=null;
+  rail.onpointerdown=e=>{e.preventDefault();drag=pick(e.clientY);rail.setPointerCapture(e.pointerId);if(drag!=null)show(drag,e.clientY)};
+  rail.onpointermove=e=>{if(drag==null&&e.pointerType!=="mouse")return;const k=pick(e.clientY);if(k!=null){if(drag!=null)drag=k;show(k,e.clientY)}};
+  rail.onpointerup=e=>{const k=drag;drag=null;tip.hidden=true;if(k!=null)goPart(p,k)};
+  rail.onpointerleave=()=>{if(drag==null)tip.hidden=true};
+  rail.onpointercancel=()=>{drag=null;tip.hidden=true};
+  rail.onkeydown=e=>{const b=e.target.closest("[data-rail]");if(b&&(e.key==="Enter"||e.key===" ")){e.preventDefault();goPart(p,+b.dataset.rail)}};
+}
+function wireParts(p){
+  const box=$("#rview");if(!box)return;
+  box.onclick=e=>{
+    const f=e.target.closest("[data-fold]");if(f){const k=+f.dataset.fold;setShut(p,k,!isShut(p,segsOf()[k]));if(isShut(p,segsOf()[k])){const el=$("#part"+k);if(el&&el.getBoundingClientRect().top<0)el.scrollIntoView({block:"start"})}return}
+    const fa=e.target.closest("[data-foldall]");if(fa){const how=fa.dataset.foldall,seen=new Set(st(p.id).seen||[]);segsOf().forEach(x=>setShut(p,x.k,how==="all"?true:how==="none"?false:seen.has(x.key)));if(how==="read"&&!seen.size)toast("Nothing marked read yet. Parts count as read when you reach their end.");return}
+    const su=e.target.closest("[data-sumup]");if(su){recapPart(p,+su.dataset.sumup,su);return}
+    if(e.target.closest("#recapall")){recapAll(p,e.target.closest("#recapall"));return}
+  };
+  if(partIO)partIO.disconnect();
+  partIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const k=+e.target.dataset.rk,sec=$("#part"+k);if(sec&&!sec.classList.contains("shut"))markSeen(p,k)}}),{rootMargin:"0px 0px -15% 0px"});
+  box.querySelectorAll(".recap").forEach(el=>partIO.observe(el));
+  if(railScroll)removeEventListener("scroll",railScroll);
+  let tick=0,last=-1;railScroll=()=>{if(tick)return;tick=requestAnimationFrame(()=>{tick=0;const c=curPart();if(c!==last){last=c;$("#rail")?.querySelectorAll("[data-rail]").forEach(b=>b.classList.toggle("c",+b.dataset.rail===c))}})};
+  addEventListener("scroll",railScroll,{passive:true});
+  renderRail(p);wireRail(p);
 }
 
 /* -------- page view -------- */
@@ -217,18 +337,19 @@ async function showText(p,flash){
   const pr=$("#rprog"),pb=$("#rprogb");
   if(!R.blocks){if(pr)pr.textContent="Pulling the exact text out of the PDF…";await extract((i,n)=>{if(pb)pb.style.width=(i/n*100)+"%";if(pr)pr.textContent=`Pulling the exact text out of the PDF… page ${i} of ${n}`})}
   if(!box.isConnected||readMode!=="text"||!R||R.pid!==p.id)return;
-  box.innerHTML=articleHtml(p,flash);
+  if(flash)openPartOf(p,flash.b);
+  box.innerHTML=articleHtml(p,flash);wireParts(p);
   const hs=R.blocks.map((b,i)=>[b,i]).filter(([b])=>b.k==="h"&&!b.refsHead&&!b.refs);
   $("#toc").innerHTML=hs.slice(0,80).map(([b,i])=>`<a href="#${esc(p.id)}-read" data-sec="${i}" class="${b.lvl===3?"sub2":""}">${esc(b.t.length>60?b.t.slice(0,60)+"…":b.t)}</a>`).join("");
   const sel=$("#tocsel");sel.innerHTML=`<option value="">Contents</option>`+hs.slice(0,80).map(([b,i])=>`<option value="${i}">${esc((b.lvl===3?"  ":"")+(b.t.length>50?b.t.slice(0,50)+"…":b.t))}</option>`).join("");
-  const go=i=>{const el=document.getElementById("sec"+i);if(el)el.scrollIntoView({behavior:reduce?"auto":"smooth"})};
+  const go=i=>{if(openPartOf(p,+i)){const x=segOfBlock(+i);setShut(p,x.k,false)}const el=document.getElementById("sec"+i);if(el)el.scrollIntoView({behavior:reduce?"auto":"smooth"})};
   document.querySelectorAll("[data-sec]").forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.sec)});
   sel.onchange=()=>{if(sel.value)go(sel.value);sel.value=""};
   if(tocIO)tocIO.disconnect();
   tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const i=e.target.id.slice(3);document.querySelectorAll("#toc a").forEach(a=>a.classList.toggle("on",a.dataset.sec===i))}}),{rootMargin:"-130px 0px -70% 0px"});
   hs.forEach(([b,i])=>{const el=document.getElementById("sec"+i);if(el)tocIO.observe(el)});
   if(flash){const m=box.querySelector("mark.flash")||box.querySelector(`[data-b="${flash.b}"]`);if(m)setTimeout(()=>m.scrollIntoView({block:"center",behavior:reduce?"auto":"smooth"}),60)}
-  else{const pg=st(p.id).page;if(pg>1){const el=box.querySelector(`p[data-pg="${pg}"]`);if(el)el.scrollIntoView({block:"start"})}}
+  else{const pg=st(p.id).page;if(pg>1){const el=box.querySelector(`p[data-pg="${pg}"]`);if(el)(el.offsetParent?el:el.closest(".part")||el).scrollIntoView({block:"start"})}}
   R.pgIO&&R.pgIO.disconnect();
   R.pgIO=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){const n=+e.target.dataset.pg;if(n&&ready&&st(p.id).page!==n){R.cur=n;save(p.id,{page:n},4000)}}},{rootMargin:"-45% 0px -50% 0px"});
   box.querySelectorAll("p[data-pg]").forEach(el=>R.pgIO.observe(el));
@@ -255,7 +376,7 @@ function renderHl(p){
   el.querySelectorAll("[data-hask]").forEach(b=>b.onclick=()=>{const h=hl[+b.dataset.hask];openSide("tutor");askPassage(p,h.t,h.pg,"explain")});
   el.querySelectorAll("[data-hdel]").forEach(b=>b.onclick=()=>{const n=hl.slice();n.splice(+b.dataset.hdel,1);if(save(p.id,{hl:n},0)){renderHl(p);if(readMode==="text"&&R&&R.blocks)rerenderArticleKeep(p)}});
 }
-function rerenderArticleKeep(p){const y=scrollY;const box=$("#rview");if(box&&R&&R.blocks){box.querySelector("#article").outerHTML=articleHtml(p);scrollTo(0,y)}}
+function rerenderArticleKeep(p){const y=scrollY;const box=$("#rview");if(box&&R&&R.blocks){box.querySelector("#article").outerHTML=articleHtml(p);wireParts(p);scrollTo(0,y)}}
 function addHighlights(p,text,pg){
   const parts=String(text).split(/\n+/).map(s=>s.replace(/\s+/g," ").trim()).filter(s=>s.length>2);
   const hl=(st(p.id).hl||[]).concat(parts.map(t=>({t:t.slice(0,1500),pg,ts:Date.now()}))).slice(-300);
@@ -355,7 +476,7 @@ function wireReader(p){
   document.addEventListener("selectionchange",onSel);
   let lastW=$("#rview").clientWidth;
   const ro=new ResizeObserver(()=>{const w=$("#rview")?.clientWidth||0;if(R&&R.pid===p.id&&readMode==="pages"&&Math.abs(w-lastW)>40){lastW=w;layoutPages()}});ro.observe($("#rview"));
-  cleanup=()=>{document.removeEventListener("selectionchange",onSel);ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
+  cleanup=()=>{document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
   if(R&&R.pid===p.id)showView(p);
   else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF. Choose the file again.");wireGet(p)}});
 }
