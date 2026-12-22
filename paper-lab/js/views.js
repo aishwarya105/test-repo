@@ -38,6 +38,64 @@ function mapSvg(){
     s+=`<a href="#${p.id}" aria-label="${esc(p.t)} (${p.y}), ${statusLabel[status]}"><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="16" fill="${fill}" stroke="${c}" stroke-width="${status==="todo"?1.6:2.2}"/><text x="${x+nodeW/2}" y="${y+20.5}" text-anchor="middle" style="fill:${tc}"${p.s.length*6.4>nodeW-14?` textLength="${nodeW-14}" lengthAdjust="spacingAndGlyphs"`:""}>${esc(p.s)}</text>${sv.pinned?`<circle cx="${x+nodeW-6}" cy="${y+4}" r="5" fill="${hot}" stroke="rgb(${card})" stroke-width="2"/>`:""}</a>`});
   return s+"</svg>";
 }
+
+/* Phone map: years run down the page, each research area is a narrow column, papers are dots */
+const TRS=["Basics","LMs","Scale","Vision","Reason","Safety","Agents","Evals","Trust","Craft","Recs"];
+const isNarrow=()=>matchMedia("(max-width:760px)").matches;
+const mapSel={id:null,lane:null};
+function mapV(){
+  const years=[...new Set(P.map(p=>p.y))].sort((a,b)=>b-a);   // newest first
+  const W=360,left=40,laneW=(W-left-6)/TRACKS.length,step=24,pad=14;
+  const cells={};P.forEach(p=>{const k=p.tr+"_"+p.y;(cells[k]=cells[k]||[]).push(p)});
+  const rowH=years.map(y=>Math.max(1,...TRACKS.map((_,t)=>(cells[t+"_"+y]||[]).length))*step+pad);
+  const rowY=[];let acc=8;rowH.forEach((h,i)=>{rowY[i]=acc;acc+=h});
+  const H=acc+8,pos={};
+  years.forEach((y,yi)=>TRACKS.forEach((_,t)=>(cells[t+"_"+y]||[]).forEach((p,i)=>pos[p.id]={x:left+laneW*(t+.5),y:rowY[yi]+pad/2+step*(i+.5)})));
+  const line=cssv("--line"),card=rgb(cssv("--card")),soft=cssv("--soft"),hot=cssv("--hot"),mute=cssv("--mute");
+  let s=`<svg class="mapv" id="mapv" viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of papers: years run down, each column is a research area. Tap a dot to see what it builds on.">`;
+  rowY.forEach((y,i)=>{s+=`<rect x="0" y="${y}" width="${W}" height="${rowH[i]}" fill="${i%2?soft:"transparent"}"/><text class="yr" x="4" y="${y+17}">${years[i]}</text>`});
+  TRACKS.forEach((_,t)=>{s+=`<line x1="${left+laneW*(t+.5)}" y1="0" x2="${left+laneW*(t+.5)}" y2="${H}" stroke="${TC[t]}" stroke-opacity=".14" stroke-width="${Math.max(2,laneW*.5)}" data-lane="${t}"/>`});
+  P.forEach(p=>p.b.forEach(b=>{const A=pos[b],B=pos[p.id];if(!A||!B)return;const my=(A.y+B.y)/2;
+    s+=`<path class="e" data-a="${b}" data-b="${p.id}" d="M${A.x} ${A.y}C${A.x} ${my} ${B.x} ${my} ${B.x} ${B.y}" fill="none" stroke="${line}" stroke-width="1.3"/>`}));
+  P.forEach(p=>{const {x,y}=pos[p.id],sv=st(p.id),status=sv.status||"todo",c=TC[p.tr];
+    const fill=status==="read"?c:status==="reading"?`rgb(${mix(rgb(c),card,.6)})`:`rgb(${card})`;
+    const right=p.tr>=TRACKS.length/2;
+    s+=`<g class="n" data-id="${p.id}" data-tr="${p.tr}" tabindex="0" role="button" aria-label="${esc(p.t)} (${p.y}), ${statusLabel[status]}"><circle cx="${x}" cy="${y}" r="14" fill="transparent"/><circle class="dot" cx="${x}" cy="${y}" r="7.5" fill="${fill}" stroke="${c}" stroke-width="2.2"/>${sv.pinned?`<circle cx="${x+6}" cy="${y-6}" r="3.6" fill="${hot}" stroke="rgb(${card})" stroke-width="1.5"/>`:""}<text class="lbl" x="${right?x-12:x+12}" y="${y+4}" text-anchor="${right?"end":"start"}">${esc(p.s)}</text></g>`});
+  s+="</svg>";
+  const heads=TRACKS.map((t,i)=>`<button data-lanebtn="${i}" style="--c:${TC[i]}" aria-label="Focus ${esc(t)}" aria-pressed="false"><i></i><span>${TRS[i]||t}</span></button>`).join("");
+  return `<div class="mapvw" style="--left:${(left/W*100).toFixed(3)}%;--right:${(6/W*100).toFixed(3)}%"><div class="lanehead" id="lanehead"><span class="lhy">Year</span>${heads}</div>${s}</div>
+<div class="msheet" id="msheet" hidden></div>`;
+}
+function wireMapV(){
+  const svg=$("#mapv");if(!svg)return;
+  const kids={},par={};P.forEach(p=>{par[p.id]=p.b.slice();p.b.forEach(b=>(kids[b]=kids[b]||[]).push(p.id))});
+  const sheet=$("#msheet");
+  const apply=()=>{
+    const id=mapSel.id,lane=mapSel.lane,on=new Set();
+    if(id){on.add(id);(par[id]||[]).forEach(x=>on.add(x));(kids[id]||[]).forEach(x=>on.add(x))}
+    svg.classList.toggle("focus",!!id||lane!=null);
+    svg.querySelectorAll(".n").forEach(g=>{const lit=id?on.has(g.dataset.id):lane!=null&&+g.dataset.tr===lane;g.classList.toggle("lit",lit);g.classList.toggle("sel",g.dataset.id===id);g.classList.toggle("lab",id?on.has(g.dataset.id):lit)});
+    svg.querySelectorAll(".e").forEach(e=>{const lit=id?(e.dataset.a===id||e.dataset.b===id):lane!=null&&(getP(e.dataset.a)?.tr===lane&&getP(e.dataset.b)?.tr===lane);e.classList.toggle("lit",lit);if(lit)e.style.stroke=TC[getP(id||e.dataset.b).tr];else e.style.stroke=""});
+    document.querySelectorAll("[data-lanebtn]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.lanebtn===lane));
+    if(!id){sheet.hidden=true;return}
+    const p=getP(id),sv=st(id),chip=x=>{const q=getP(x);return q?`<button class="mchip" data-msel="${q.id}" style="--c:${TC[q.tr]}"><i></i>${esc(q.s)} <span>${q.y}</span></button>`:""};
+    sheet.hidden=false;
+    sheet.innerHTML=`<div class="mstop"><span class="meta"><i class="mdot" style="background:${TC[p.tr]}"></i>${esc(TRACKS[p.tr])} · ${p.y} · ${statusLabel[sv.status||"todo"]}</span><button class="btn sm" id="mclose" aria-label="Close">✕</button></div>
+<a class="mtitle" href="#${esc(p.id)}">${esc(p.t)}</a><p class="meta" style="margin:4px 0 10px">${esc(firstSentence(p.tldr||""))}</p>
+${par[id].length?`<div class="mrel"><b>Builds on</b>${par[id].map(chip).join("")}</div>`:""}${(kids[id]||[]).length?`<div class="mrel"><b>Led to</b>${kids[id].map(chip).join("")}</div>`:""}
+<div class="controls" style="gap:8px;margin-top:10px"><a class="btn sm pri" href="#${esc(p.id)}">Open</a><a class="btn sm" href="#${esc(p.id)}-read">Read</a><a class="btn sm" href="#${esc(p.id)}-related">Later work</a></div>`;
+    sheet.querySelector("#mclose").onclick=()=>{mapSel.id=null;apply()};
+    sheet.querySelectorAll("[data-msel]").forEach(b=>b.onclick=()=>select(b.dataset.msel,true));
+  };
+  const select=(id,scroll)=>{mapSel.id=mapSel.id===id&&!scroll?null:id;mapSel.lane=null;apply();
+    if(mapSel.id){const g=svg.querySelector(`.n[data-id="${id}"]`);if(g){const r=g.getBoundingClientRect(),hd=$("#lanehead").getBoundingClientRect().bottom;if(r.top<hd+10||r.bottom>innerHeight-sheet.offsetHeight-10)scrollBy({top:r.top-(hd+innerHeight-sheet.offsetHeight)/2,behavior:reduce?"auto":"smooth"})}}};
+  svg.onclick=e=>{const g=e.target.closest(".n");if(g)select(g.dataset.id);else if(mapSel.id||mapSel.lane!=null){mapSel.id=null;mapSel.lane=null;apply()}};
+  svg.onkeydown=e=>{const g=e.target.closest(".n");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();select(g.dataset.id)}};
+  document.querySelectorAll("[data-lanebtn]").forEach(b=>b.onclick=()=>{const t=+b.dataset.lanebtn;mapSel.id=null;mapSel.lane=mapSel.lane===t?null:t;apply();if(mapSel.lane!=null)toast(TRACKS[t])});
+  const hd=document.querySelector(".top");if(hd)$("#lanehead").style.top=Math.round(hd.getBoundingClientRect().height)+"px";
+  apply();
+}
+let mapMQ=null;
 function nextUp(){
   const order=[...P].sort((a,b)=>a.y-b.y||a.lv-b.lv);
   const reading=order.filter(p=>st(p.id).status==="reading");
@@ -74,8 +132,8 @@ function viewPath(){
 <div class="controls" style="margin-top:22px"><a class="btn pri" href="#${esc(f.id)}-read">${reading.length?"Continue reading":"Start reading"}</a><a class="btn" href="#library">Browse the library</a></div></div>
 <a class="feature hidesm" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
 </section>
-<section class="sec" style="padding-top:16px"><h2>The timeline</h2><p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>
-<div class="mapwrap"><div class="scroll">${mapSvg()}</div>
+<section class="sec" style="padding-top:16px"><h2>The timeline</h2>${isNarrow()&&!drafts.mapWide?`<p class="sub">Newest at the top; each column is a research area. Tap a dot to see what it builds on and what came after, or tap a column name to focus it.</p>`:`<p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>`}${isNarrow()?`<div class="seg" role="group" aria-label="Map layout" style="margin:0 0 12px"><button data-mapwide="0" aria-pressed="${!drafts.mapWide}">Phone view</button><button data-mapwide="1" aria-pressed="${!!drafts.mapWide}">Wide view</button></div>`:""}
+<div class="mapwrap">${isNarrow()&&!drafts.mapWide?mapV():`<div class="scroll">${mapSvg()}</div>`}
 <div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2026 →</span></div></div></section>
 ${casesStrip()}
 ${rolesHtml()}
@@ -205,7 +263,8 @@ function after(){
     $("#addq").oninput=e=>drafts.addq=e.target.value;
     $("#addform").onsubmit=e=>{e.preventDefault();addPaper()};
   }
-  if(cur.view==="path"){wireLatest();document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{drafts.role=b.dataset.role;const y=scrollY;render();scrollTo(0,y)});const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
+  if(cur.view==="path"){wireLatest();wireMapV();document.querySelectorAll("[data-mapwide]").forEach(b=>b.onclick=()=>{drafts.mapWide=b.dataset.mapwide==="1";mapSel.id=null;mapSel.lane=null;const y=scrollY;render();scrollTo(0,y)});
+    if(!mapMQ){mapMQ=matchMedia("(max-width:760px)");mapMQ.addEventListener("change",()=>{if(cur.view==="path"){const y=scrollY;render();scrollTo(0,y)}})}document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{drafts.role=b.dataset.role;const y=scrollY;render();scrollTo(0,y)});const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
   if(cur.view==="notes"){const q=$("#noteq");q.oninput=()=>{drafts.noteq=q.value;const pos=q.selectionStart;render();const n=$("#noteq");n.focus();n.setSelectionRange(pos,pos)}}
   if(cur.view==="cases"||cur.view==="case"){wireCases();return}
   if(cur.view!=="paper")return;
