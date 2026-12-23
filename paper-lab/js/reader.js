@@ -215,6 +215,7 @@ function readerHtml(p){
 <select id="tocsel" style="width:auto;max-width:220px;min-height:40px;padding:6px 10px" aria-label="Jump to section" ${readMode==="text"?"":"hidden"}><option value="">Contents</option></select>
 <span id="pagectl" class="controls" ${readMode==="pages"?"":"hidden"}><button class="btn sm" id="pgprev" aria-label="Previous page">‹</button><input id="pgin" type="number" min="1" inputmode="numeric" style="width:4.4em;min-height:36px;padding:4px 8px" aria-label="Page number"><span class="meta">of <span id="pgn">?</span></span><button class="btn sm" id="pgnext" aria-label="Next page">›</button>
 <button class="btn sm" id="zout" aria-label="Zoom out">−</button><span class="readout" id="zv">100%</span><button class="btn sm" id="zin" aria-label="Zoom in">+</button></span>
+<button class="btn sm" id="tapsel" aria-pressed="${tapSel()}" ${readMode==="text"?"":"hidden"} title="Tap sentences to select them, instead of long-pressing">Tap to select</button>
 <button class="btn sm pri" id="askpage">${readMode==="text"?"Explain this section":"Explain this page"}</button>
 ${s.pdf?`<label class="btn sm">Replace PDF<input type="file" accept="application/pdf,.pdf" id="pdffile2" hidden></label><button class="btn sm" id="pdfdel">Remove PDF</button>`:""}</div>
 <div class="reader ${readMode}" id="reader"><nav class="toc" id="toc" aria-label="Contents"></nav>
@@ -230,15 +231,81 @@ ${s.pdf?`<label class="btn sm">Replace PDF<input type="file" accept="application
 </aside></div>
 <button class="btn pri fab" id="rfab">Tutor &amp; notes</button>
 <nav class="rail" id="rail" hidden aria-label="Parts of the paper"></nav><div class="railtip" id="railtip" hidden></div>
-<div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="web" class="needsearch" ${canSearch?"":"hidden"}>Look it up</button><button data-sel="analogy">Analogy</button><button data-sel="hl">Highlight</button><button data-sel="note">Quote in notes</button></div>`;
+<div class="selbar" id="selbar" hidden><button data-sel="explain">Explain</button><button data-sel="web" class="needsearch" ${canSearch?"":"hidden"}>Look<span class="nw"> it</span> up</button><button data-sel="analogy">Analogy</button><button data-sel="hl">Highlight</button><button data-sel="unhl" hidden>Unhighlight</button><button data-sel="note">Quote<span class="nw"> in notes</span></button><button data-sel="clear" hidden aria-label="Clear selection">✕</button></div>`;
 }
-function markup(t,hls,flash){
+/* -------- text with highlights; in tap-to-select mode each sentence is a tap target -------- */
+function sentences(t){
+  const out=[],re=/[.!?]["'”’)\]]*\s+(?=["'“‘(\[]?[A-Z0-9])/g;let a=0,m;
+  while((m=re.exec(t))){const before=t.slice(Math.max(a,m.index-7),m.index+1);
+    if(/(?:\b(?:al|e\.g|i\.e|Fig|Figs|Eq|Eqs|vs|cf|Sec|Tab|resp|approx|No|Ref|Refs|Dr|Mr|Ms)|\b[A-Z])\.$/.test(before))continue;
+    const e=m.index+m[0].length;out.push([a,e]);a=e}
+  if(a<t.length)out.push([a,t.length]);return out;
+}
+function hlRanges(t,hls,i){
   const rs=[];
-  for(const h of hls){const x=String(h.t).replace(/\s+/g," ");if(x.length<3)continue;const i=t.indexOf(x);if(i>=0)rs.push([i,i+x.length,"hl"])}
+  for(const h of hls){const x=String(h.t).replace(/\s+/g," ");if(x.length<3)continue;let k=-1;
+    if(h.b!=null&&i!=null){if(h.b!==i)continue;k=h.a!=null&&t.substr(h.a,x.length)===x?h.a:t.indexOf(x)}else k=t.indexOf(x);
+    if(k>=0)rs.push([k,k+x.length,"hl",h])}
+  return rs;
+}
+function markup(t,hls,flash,o){
+  o=o||{};const rs=hlRanges(t,hls,o.i);
   if(flash){const i=t.indexOf(flash);if(i>=0)rs.push([i,i+flash.length,"flash"])}
-  rs.sort((a,b)=>a[0]-b[0]);let out="",pos=0;
-  for(const [a,b,c] of rs){if(a<pos)continue;out+=esc(t.slice(pos,a))+`<mark class="${c}">`+esc(t.slice(a,b))+"</mark>";pos=b}
-  return out+esc(t.slice(pos));
+  if(o.pick&&o.pick[1]>o.pick[0])rs.push([o.pick[0],o.pick[1],"pick"]);
+  const sents=o.sent?sentences(t):[[0,t.length]],cuts=new Set([0,t.length]);
+  rs.forEach(r=>{cuts.add(r[0]);cuts.add(r[1])});if(o.sent)sents.forEach(x=>cuts.add(x[0]));
+  const cs=[...cuts].filter(x=>x>=0&&x<=t.length).sort((a,b)=>a-b);
+  const piece=(x,y)=>{const cl=[...new Set(rs.filter(r=>r[0]<=x&&r[1]>=y).map(r=>r[2]))];const h=esc(t.slice(x,y));return cl.length?`<mark class="${cl.join(" ")}">${h}</mark>`:h};
+  let out="";
+  for(const [sa,se] of sents){let inner="";for(let j=0;j<cs.length-1;j++){const x=cs[j],y=cs[j+1];if(x>=sa&&y<=se&&y>x)inner+=piece(x,y)}
+    out+=o.sent?`<span class="sn" data-s="${sa}" data-e="${se}">${inner}</span>`:inner}
+  return out;
+}
+/* tap-to-select: on by default on touch screens, where long-press selection brings up the magnifier */
+function tapSel(){const v=localStorage.getItem("pl_tapsel");return v==null?matchMedia("(pointer:coarse)").matches:v==="1"}
+let pick=null; // {pid,b0,a0,b1,e1}: a selection made by tapping sentences
+const selBlock=i=>{const b=R&&R.blocks[i];return b&&(b.k==="p"||b.k==="fig")};
+function pickFor(i){if(!pick||!R||pick.pid!==R.pid||i<pick.b0||i>pick.b1||!selBlock(i))return null;const t=R.blocks[i].t;return [i===pick.b0?pick.a0:0,i===pick.b1?pick.e1:t.length]}
+function blockEl(i){const el=document.querySelector(`#article [data-b="${i}"]`);return el&&(el.tagName==="FIGURE"?el.querySelector("figcaption"):el)}
+function redrawBlocks(p,lo,hi){const hls=st(p.id).hl||[];for(let i=lo;i<=hi;i++){if(!selBlock(i))continue;const el=blockEl(i);if(el)el.innerHTML=markup(R.blocks[i].t,hls,null,{i,sent:tapSel(),pick:pickFor(i)})}}
+function pickParts(){if(!pick)return [];const ps=[];for(let i=pick.b0;i<=pick.b1;i++){const r=pickFor(i);if(!r)continue;const t=R.blocks[i].t.slice(r[0],r[1]);const lead=t.length-t.trimStart().length;const tt=t.trim();if(tt.length>1)ps.push({b:i,a:r[0]+lead,t:tt,pg:R.blocks[i].pg})}return ps}
+function clearPick(p){if(!pick)return;const o=pick;pick=null;if(R&&R.pid===o.pid)redrawBlocks(p,o.b0,o.b1)}
+function tapSentence(p,sn){
+  const blk=sn.closest("[data-b]");if(!blk)return;const i=+blk.dataset.b,a=+sn.dataset.s,e=+sn.dataset.e;
+  const old=pick&&pick.pid===R.pid?pick:null;
+  const inside=old&&(i>old.b0||(i===old.b0&&a>=old.a0))&&(i<old.b1||(i===old.b1&&e<=old.e1));
+  if(inside){clearPick(p);setSel(p,null);return}
+  let nb;if(!old)nb={pid:R.pid,b0:i,a0:a,b1:i,e1:e};
+  else{nb={...old};if(i<old.b0||(i===old.b0&&a<old.a0)){nb.b0=i;nb.a0=a}if(i>old.b1||(i===old.b1&&e>old.e1)){nb.b1=i;nb.e1=e}}
+  pick=nb;redrawBlocks(p,Math.min(nb.b0,old?old.b0:nb.b0),Math.max(nb.b1,old?old.b1:nb.b1));
+  const ps=pickParts();setSel(p,ps.length?{parts:ps}:null);
+}
+/* a native selection, turned into exact positions in each paragraph and snapped to whole words */
+function nativeParts(rng){
+  const ps=[];
+  document.querySelectorAll("#article p[data-b], #article figure[data-b] figcaption").forEach(el=>{
+    if(!rng.intersectsNode(el))return;const blk=el.closest("[data-b]"),i=+blk.dataset.b,b=R.blocks[i];if(!b||!selBlock(i))return;
+    const t=b.t,r=document.createRange();r.selectNodeContents(el);
+    if(rng.compareBoundaryPoints(Range.START_TO_START,r)>0)r.setStart(rng.startContainer,rng.startOffset);
+    if(rng.compareBoundaryPoints(Range.END_TO_END,r)<0)r.setEnd(rng.endContainer,rng.endOffset);
+    const pre=document.createRange();pre.selectNodeContents(el);pre.setEnd(r.startContainer,r.startOffset);
+    let a=pre.toString().length,e=a+r.toString().length;if(el.textContent!==t)return;
+    const W=/[\p{L}\p{N}]/u;while(a>0&&a<t.length&&W.test(t[a-1])&&W.test(t[a]))a--;while(e<t.length&&e>0&&W.test(t[e-1])&&W.test(t[e]))e++;
+    while(a<e&&/\s/.test(t[a]))a++;while(e>a&&/\s/.test(t[e-1]))e--;
+    if(e-a>1)ps.push({b:i,a,t:t.slice(a,e),pg:b.pg})});
+  return ps;
+}
+function selBusy(){if(pick)return true;const s=getSelection();return !!(s&&!s.isCollapsed&&s.anchorNode&&$("#article")&&$("#article").contains(s.anchorNode))}
+let selState=null;
+function setSel(p,v){
+  selState=v;const bar=$("#selbar");if(!bar)return;bar.hidden=!v;if(!v)return;
+  const hls=st(p.id).hl||[],ov=(v.parts||[]).some(x=>hlRanges(R.blocks[x.b].t,hls,x.b).some(r=>r[0]<x.a+x.t.length&&r[1]>x.a));
+  bar.querySelector('[data-sel="unhl"]').hidden=!ov;bar.querySelector('[data-sel="clear"]').hidden=!pick;
+}
+function removeHighlights(p,parts){
+  const hl=st(p.id).hl||[],kill=new Set();
+  for(const x of parts)for(const r of hlRanges(R.blocks[x.b].t,hl,x.b))if(r[0]<x.a+x.t.length&&r[1]>x.a)kill.add(r[3]);
+  if(save(p.id,{hl:hl.filter(h=>!kill.has(h))},0)){toast(kill.size>1?`${kill.size} highlights removed`:"Highlight removed");renderHl(p);rerenderArticleKeep(p)}
 }
 /* -------- drawing figures from the PDF page -------- */
 async function figUrl(fi,tw){
@@ -320,14 +387,14 @@ function foldKeep(p,k){ // fold part k without the page jumping
   if(next){const d=next.getBoundingClientRect().top-before;if(d)scrollBy(0,d)}
 }
 function articleHtml(p,flash){
-  const s=st(p.id),hls=s.hl||[],refs=[],seen=new Set(s.seen||[]),segs=segsOf();
+  const s=st(p.id),hls=s.hl||[],refs=[],seen=new Set(s.seen||[]),segs=segsOf(),ts=tapSel();
   const blk=(i)=>{const b=R.blocks[i],fl=flash&&flash.b===i?flash.t:null;
     if(b.k==="title")return `<div class="ptitle" data-b="${i}">${esc(b.t)}</div>`;
     if(b.k==="fig"){const f=R.figs[b.fig],w=Math.round(f.x1-f.x0),h=Math.round(f.y1-f.y0);
-      return `<figure class="pfig" data-b="${i}" data-pg="${b.pg}" data-fig="${b.fig}"><button class="figimg" data-figopen="${b.fig}" style="aspect-ratio:${w}/${h}" aria-label="Enlarge ${esc(f.label)}"><img alt="${esc(f.label)} from page ${f.pg}"><span class="figload">Drawing ${esc(f.label.toLowerCase())}…</span></button><figcaption>${markup(b.t,hls,fl)}</figcaption><div class="figacts"><span class="meta">Page ${f.pg}</span><button class="btn sm" data-figask="${b.fig}" ${sample?"":"hidden"}>Explain this ${f.type.toLowerCase()}</button></div></figure>`}
+      return `<figure class="pfig" data-b="${i}" data-pg="${b.pg}" data-fig="${b.fig}"><button class="figimg" data-figopen="${b.fig}" style="aspect-ratio:${w}/${h}" aria-label="Enlarge ${esc(f.label)}"><img alt="${esc(f.label)} from page ${f.pg}"><span class="figload">Drawing ${esc(f.label.toLowerCase())}…</span></button><figcaption>${markup(b.t,hls,fl,{i,sent:ts,pick:pickFor(i)})}</figcaption><div class="figacts"><span class="meta">Page ${f.pg}</span><button class="btn sm" data-figask="${b.fig}" ${sample?"":"hidden"}>Explain this ${f.type.toLowerCase()}</button></div></figure>`}
     if(b.k==="h")return `<h${b.lvl} id="sec${i}" data-b="${i}" data-pg="${b.pg}">${esc(b.t)}</h${b.lvl}>`;
-    return `<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl)}</p>`};
-  R.blocks.forEach((b,i)=>{if(b.refs&&b.k==="p")refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,flash&&flash.b===i?flash.t:null)}</p>`)});
+    return `<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl,{i,sent:ts,pick:pickFor(i)})}</p>`};
+  R.blocks.forEach((b,i)=>{if(b.refs&&b.k==="p")refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,flash&&flash.b===i?flash.t:null,{i,sent:ts,pick:pickFor(i)})}</p>`)});
   const out=segs.map(x=>{
     const shut=isShut(p,x),read=seen.has(x.key),mins=Math.max(1,Math.round(x.chars/5/230));
     let lastPg=0;const inner=(x.pre||[]).concat(x.idx).filter(i=>i!==x.head).map(i=>{const b=R.blocks[i];let m="";if(b.k==="p"&&!x.bypage){if(lastPg&&b.pg!==lastPg)m=`<span class="pgmark">Page ${b.pg}</span>`;lastPg=b.pg}return m+blk(i)}).join("");
@@ -337,7 +404,7 @@ function articleHtml(p,flash){
 <div class="partb">${inner}</div>${recapHtml(p,x)}</section>`}).join("");
   const det=refs.length?`<details><summary>References (${refs.length})</summary>${refs.join("")}</details>`:"";
   const tools=segs.length>1?`<div class="parttools"><span class="meta">${segs.length} parts · <span id="readcount">${segs.filter(x=>seen.has(x.key)).length}</span> read</span><button class="btn sm" data-foldall="read">Fold what I've read</button><button class="btn sm" data-foldall="all">Fold all</button><button class="btn sm" data-foldall="none">Open all</button>${sample?`<button class="btn sm" id="recapall">Recap every part</button>`:""}<label class="chk"><input type="checkbox" id="autofold" ${autoFold()?"checked":""}> Fold parts as I finish them</label></div>`:"";
-  return `<article class="article" id="article">${R.blocks.length?tools+out+det:`<p class="empty">This PDF has no selectable text (it may be scanned). Switch to Pages to read it.</p>`}</article>`;
+  return `<article class="article${ts?" tapsel":""}" id="article">${R.blocks.length?tools+out+det:`<p class="empty">This PDF has no selectable text (it may be scanned). Switch to Pages to read it.</p>`}</article>`;
 }
 function setShut(p,k,v){
   shutMap(p)[k]=v;const sec=$("#part"+k);if(!sec)return;
@@ -421,6 +488,10 @@ function wireParts(p){
     const fa=e.target.closest("[data-foldall]");if(fa){const how=fa.dataset.foldall,seen=new Set(st(p.id).seen||[]);segsOf().forEach(x=>setShut(p,x.k,how==="all"?true:how==="none"?false:seen.has(x.key)));if(how==="read"&&!seen.size)toast("Nothing marked read yet. Parts count as read when you reach their end.");return}
     const su=e.target.closest("[data-sumup]");if(su){recapPart(p,+su.dataset.sumup,su);return}
     if(e.target.closest("#recapall")){recapAll(p,e.target.closest("#recapall"));return}
+    if(tapSel()){let sn=e.target.closest("#article .sn");
+      // a tap between lines lands on the paragraph: take the sentence nearest the finger
+      if(!sn){const pb=e.target.closest("#article p[data-b], #article figcaption");if(pb){let bd=1e9;pb.querySelectorAll(".sn").forEach(x=>{for(const r of x.getClientRects()){const dx=Math.max(r.left-e.clientX,0,e.clientX-r.right),dy=Math.max(r.top-e.clientY,0,e.clientY-r.bottom),d=dx*dx+dy*dy*4;if(d<bd){bd=d;sn=x}}})}}
+      if(sn){tapSentence(p,sn);return}}
     const fo=e.target.closest("[data-figopen]");if(fo){openFig(+fo.dataset.figopen);return}
     const fq=e.target.closest("[data-figask]");if(fq){explainFig(p,+fq.dataset.figask);return}
   };
@@ -434,7 +505,9 @@ function wireParts(p){
     const k=+e.target.dataset.rk,sec=$("#part"+k);if(!sec||sec.classList.contains("shut"))return;
     if(Date.now()-jumpAt<1500){wasIn.delete(k);return} // jumping past parts doesn't count as reading them
     if(e.isIntersecting){wasIn.add(k);markSeen(p,k);return}
-    if(!wasIn.has(k))return;wasIn.delete(k);
+    if(!wasIn.has(k))return;
+    if(selBusy())return; // never move the text while you're selecting it
+    wasIn.delete(k);
     // the end of the part has just scrolled off the top: you've moved past it
     if(e.rootBounds&&e.boundingClientRect.bottom<=e.rootBounds.top+1&&autoFold()){markSeen(p,k);foldKeep(p,k)}
   }),{rootMargin:"-120px 0px -15% 0px"});
@@ -521,9 +594,11 @@ function renderHl(p){
   el.querySelectorAll("[data-hdel]").forEach(b=>b.onclick=()=>{const n=hl.slice();n.splice(+b.dataset.hdel,1);if(save(p.id,{hl:n},0)){renderHl(p);if(readMode==="text"&&R&&R.blocks)rerenderArticleKeep(p)}});
 }
 function rerenderArticleKeep(p){const y=scrollY;const box=$("#rview");if(box&&R&&R.blocks){box.querySelector("#article").outerHTML=articleHtml(p);wireParts(p);scrollTo(0,y)}}
-function addHighlights(p,text,pg){
-  const parts=String(text).split(/\n+/).map(s=>s.replace(/\s+/g," ").trim()).filter(s=>s.length>2);
-  const hl=(st(p.id).hl||[]).concat(parts.map(t=>({t:t.slice(0,1500),pg,ts:Date.now()}))).slice(-300);
+function addHighlights(p,text,pg,exact){
+  const now=Date.now(),parts=exact&&exact.length?exact.filter(x=>x.t.length>2).map(x=>({t:x.t.slice(0,1500),pg:x.pg,b:x.b,a:x.a,ts:now}))
+    :String(text).split(/\n+/).map(s=>s.replace(/\s+/g," ").trim()).filter(s=>s.length>2).map(t=>({t:t.slice(0,1500),pg,ts:now}));
+  if(!parts.length)return;
+  const hl=(st(p.id).hl||[]).concat(parts).slice(-300);
   if(save(p.id,{hl},0)){toast(parts.length>1?`${parts.length} highlights saved`:"Highlighted");renderHl(p);if(readMode==="text")rerenderArticleKeep(p)}
 }
 
@@ -602,25 +677,34 @@ function wireReader(p){
       ask(p,`Here is the text of page ${n} of the paper, extracted from the PDF so the layout may be messy:\n"""${t.slice(0,7000)}"""\n\nExplain what this page says, step by step, for a reader with a CS degree who is new to ML research. Point out the one or two most important ideas or equations and what each symbol means.`,`Explain page ${n}`)}
   };
   // selection toolbar
-  const bar=$("#selbar");let selText="",selPage=0,hideT;
+  const bar=$("#selbar");let hideT;
   const onSel=()=>{
+    if(pick)return; // a tapped selection owns the bar
     const s=getSelection(),t=s?String(s).trim():"",box=$("#rview");
     if(t.length>1&&box&&s.anchorNode&&box.contains(s.anchorNode)){
-      clearTimeout(hideT);selText=t.slice(0,3000);const el=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement,pg=el&&el.closest("[data-pg]");selPage=pg?+pg.dataset.pg:(R?R.cur:0);bar.hidden=false;
-    }else{clearTimeout(hideT);hideT=setTimeout(()=>bar.hidden=true,250)}
+      clearTimeout(hideT);let parts=[];
+      if(readMode==="text"&&R&&R.blocks&&s.rangeCount)try{parts=nativeParts(s.getRangeAt(0))}catch(e){parts=[]}
+      const el=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement,pg=el&&el.closest("[data-pg]");
+      setSel(p,{parts,text:t.slice(0,3000),pg:pg?+pg.dataset.pg:(R?R.cur:0)});
+    }else{clearTimeout(hideT);hideT=setTimeout(()=>{if(!pick)setSel(p,null)},250)}
   };
   bar.addEventListener("pointerdown",e=>e.preventDefault());
   bar.querySelectorAll("[data-sel]").forEach(b=>b.onclick=()=>{
-    if(!selText)return;const t=selText,n=selPage,k=b.dataset.sel;
-    if(k==="note"){if(appendNote(p,`> ${t.replace(/\s*\n\s*/g," ")}\n(p. ${n})`)){toast("Quoted in your notes");openSide("notes")}}
-    else if(k==="hl")addHighlights(p,t,n);
+    const v=selState,k=b.dataset.sel;if(!v){bar.hidden=true;return}
+    const parts=v.parts||[],t=(parts.length?parts.map(x=>x.t).join("\n"):v.text||"").slice(0,3000),n=parts.length?parts[0].pg:v.pg;
+    if(k==="clear"){}
+    else if(!t){}
+    else if(k==="note"){if(appendNote(p,`> ${t.replace(/\s*\n\s*/g," ")}\n(p. ${n})`)){toast("Quoted in your notes");openSide("notes")}}
+    else if(k==="hl")addHighlights(p,t,n,parts);
+    else if(k==="unhl")removeHighlights(p,parts);
     else{openSide("tutor");askPassage(p,t,n,k)}
-    getSelection().removeAllRanges();bar.hidden=true;
+    getSelection().removeAllRanges();clearPick(p);setSel(p,null);
   });
   document.addEventListener("selectionchange",onSel);
   let lastW=$("#rview").clientWidth;
   const ro=new ResizeObserver(()=>{const w=$("#rview")?.clientWidth||0;if(R&&R.pid===p.id&&readMode==="pages"&&Math.abs(w-lastW)>40){lastW=w;layoutPages()}});ro.observe($("#rview"));
-  cleanup=()=>{document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
+  const tb=$("#tapsel");if(tb)tb.onclick=()=>{const on=!tapSel();localStorage.setItem("pl_tapsel",on?"1":"0");tb.setAttribute("aria-pressed",on);pick=null;setSel(p,null);if(R&&R.blocks&&readMode==="text")rerenderArticleKeep(p);toast(on?"Tap a sentence to select it; tap another to stretch the selection.":"Long-press and drag to select text.")};
+  cleanup=()=>{pick=null;selState=null;document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
   if(R&&R.pid===p.id)showView(p);
   else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF. Choose the file again.");wireGet(p)}});
 }

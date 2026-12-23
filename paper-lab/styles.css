@@ -407,3 +407,16 @@ canvas{display:block;width:100%;border-radius:14px;background:var(--zone);touch-
 .figovsc.big{display:block}.figovsc.big img{max-width:none;max-height:none;width:220%}
 .figovcap{color:#ddd;font:14px/1.45 var(--sans);margin:0;max-height:22vh;overflow:auto}
 .figov [data-z]{background:#fff;color:#16181d;border-color:#fff}
+
+/* tap to select */
+.article.tapsel p[data-b],.article.tapsel figcaption{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.article.tapsel .sn{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+@media(hover:hover){.article.tapsel .sn:hover{background:color-mix(in srgb,var(--tc) 8%,transparent)}}
+mark.pick{background:color-mix(in srgb,var(--tc) 26%,transparent);color:inherit;border-radius:2px;box-shadow:0 2px 0 color-mix(in srgb,var(--tc) 70%,transparent)}
+mark.hl.pick{background:color-mix(in srgb,var(--tc) 30%,var(--mark))}
+#tapsel[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:560px){.selbar .nw{display:none}.selbar button{padding:6px 8px}.selbar [data-sel=clear]{padding:6px 11px}}
+.selbar [data-sel=clear]{position:absolute;top:-14px;right:-6px;min-height:0;width:30px;height:30px;padding:0;border-radius:50%;background:var(--ink);color:var(--bg);border:2px solid var(--bg);font-size:13px;display:grid;place-items:center}
+.selbar [data-sel=clear][hidden]{display:none}
+@media(max-width:560px){.selbar{flex-wrap:nowrap;overflow:visible}.selbar [data-sel=clear]{padding:0}}
+@media(max-width:360px){.selbar button{padding:6px 6px;font-size:12.5px}}

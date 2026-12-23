@@ -19,3 +19,6 @@ Storage: inside Claude the library syncs per user through the artifact database 
 `index.html` loads `styles.css` and the scripts in `js/`: `data.js` (papers, later work, equations, bundled PDF ids, abstracts), `starter-code.js`, `core.js` (storage and routing), `covers.js` (generated SVG covers), `views.js`, `claude.js` (tutor, later work, latest feed), `reader.js` (pdf.js reader, text extraction, highlights, parts and recaps, paper map), `python.js`, `sims.js`, `boot.js`.
 ## Figures in the text
 Figures and tables are found by their captions, cut from the PDF page and shown inline in the Text view. Tap one to enlarge it, or use "Explain this figure" to send the image to Claude.
+
+## Selecting and highlighting
+On touch screens, **Tap to select** is on by default: tap a sentence to select it, tap another to stretch the selection, tap inside it to clear. This avoids the phone's long-press magnifier. With a mouse, drag as usual; the selection snaps to whole words. Highlights are saved by their exact position in the paragraph, and tapping a highlighted sentence offers **Unhighlight**.
