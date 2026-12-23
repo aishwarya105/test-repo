@@ -281,6 +281,12 @@ function segsOf(){
   if(R.segs)return R.segs;
   const body=R.blocks.map((b,i)=>[b,i]).filter(([b])=>!b.refs&&!b.refsHead);
   const hs=body.filter(([b])=>b.k==="h");const top=hs.length?Math.min(...hs.map(([b])=>b.lvl)):2;
+  // a numbered top-level heading must continue the paper's numbering (after 7 comes 8, after A comes B);
+  // anything else, like "1. Architecture: ..." in a list inside section 7, is a sub-heading
+  let lastN=null,lastL=null;
+  for(const [b] of hs){if(b.lvl!==top)continue;const m=b.t.match(/^(\d+|[A-H])\.?\s/);if(!m)continue;
+    if(/^\d+$/.test(m[1])){const n=+m[1];if(lastN==null||(n>lastN&&n<=lastN+2))lastN=n;else b.lvl=top+1}
+    else{const L=m[1].charCodeAt(0);if((lastL==null&&m[1]==="A")||(lastL!=null&&L>lastL&&L<=lastL+2))lastL=L;else if(lastN!=null||lastL!=null)b.lvl=top+1}}
   let segs=[],cs=null;
   for(const [b,i] of body){
     if((b.k==="h"&&b.lvl===top)||!cs){cs={title:b.k==="h"&&b.lvl===top?b.t:"Opening",head:b.k==="h"&&b.lvl===top?i:-1,idx:[],chars:0,pg:b.pg};segs.push(cs)}
@@ -348,7 +354,8 @@ function markSeen(p,k){
 }
 function goPart(p,k){
   jumpAt=Date.now();const x=segsOf()[k];if(!x)return;if(isShut(p,x))setShut(p,k,false);
-  const el=$("#part"+k);if(el)el.scrollIntoView({block:"start",behavior:reduce?"auto":"smooth"});
+  // long jumps land at once; gliding through 20,000px makes a tap feel ignored
+  const el=$("#part"+k);if(el){const far=Math.abs(el.getBoundingClientRect().top)>innerHeight*2.5;el.scrollIntoView({block:"start",behavior:reduce||far?"auto":"smooth"})}
 }
 async function recapPart(p,k,btn){
   const x=segsOf()[k];if(!x||!sample)return;
@@ -396,7 +403,8 @@ function renderRail(p){
 }
 function wireRail(p){
   const rail=$("#rail"),tip=$("#railtip");if(!rail)return;
-  const pick=y=>{let best=null;rail.querySelectorAll("[data-rail]").forEach(b=>{const r=b.getBoundingClientRect();if(y>=r.top-2&&y<=r.bottom+2)best=+b.dataset.rail});return best};
+  // nearest segment, so thin ones and the gaps between them still respond
+  const pick=y=>{let best=null,bd=1e9;rail.querySelectorAll("[data-rail]").forEach(b=>{const r=b.getBoundingClientRect(),d=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0;if(d<bd){bd=d;best=+b.dataset.rail}});return bd<40?best:null};
   const show=(k,y)=>{const x=segsOf()[k];if(!x){tip.hidden=true;return}tip.hidden=false;tip.textContent=`${k+1} · ${x.title}`;tip.style.top=Math.max(70,Math.min(innerHeight-60,y-18))+"px";rail.querySelectorAll("[data-rail]").forEach(b=>b.classList.toggle("h",+b.dataset.rail===k))};
   let drag=null;
   rail.onpointerdown=e=>{e.preventDefault();drag=pick(e.clientY);rail.setPointerCapture(e.pointerId);if(drag!=null)show(drag,e.clientY)};
