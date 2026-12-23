@@ -38,7 +38,7 @@ async function ask(p,question,show,o){
   const send=$("#asksend");if(send)send.disabled=true;
   askAbort=new AbortController();
   try{
-    const r=await sample(msgs,{cache:false,modelTier:"default",webSearch:search||undefined,signal:askAbort.signal,onText:({text})=>{if(text&&pend.isConnected)pend.innerHTML=md(text)}});
+    const r=await sample(msgs,{cache:false,modelTier:"default",webSearch:search||undefined,...(o&&o.images&&!search?{images:o.images}:{}),signal:askAbort.signal,onText:({text})=>{if(text&&pend.isConnected)pend.innerHTML=md(text)}});
     const src=(r.sources||[]).filter(x=>x&&/^https?:\/\//i.test(String(x.url))).map(x=>({url:String(x.url).slice(0,500),title:String(x.title||x.url).slice(0,200)}));
     const seen=new Set();c.push({role:"assistant",content:r.text||"",src:src.filter(x=>!seen.has(x.url)&&seen.add(x.url)).slice(0,8)});
   }catch(e){

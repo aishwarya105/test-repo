@@ -29,16 +29,85 @@ async function openDoc(p,src){
 }
 async function ensureDoc(p){const s=srcFor(p);if(!s)return false;return openDoc(p,s)}
 
+/* -------- figures and tables: find each caption, then the part of the page the figure takes up -------- */
+const CAPRE=/^(Figure|Fig\.|FIGURE|Table|TABLE)\s*([A-Z]?\d+[a-z]?)\s*[.:|\u2014\u2013-]/;
+function findFigs(items,W,H,view,pg){
+  if(!items.length)return {figs:[],drop:new Set()};
+  const hist={};items.forEach(t=>{const k=Math.round(t.z*2)/2;hist[k]=(hist[k]||0)+t.s.length});
+  const body=+Object.entries(hist).sort((a,b)=>b[1]-a[1])[0][0]||10;
+  // rows across the whole page, split into segments wherever there is a wide gap (column gutter, table cells)
+  const its=items.slice().sort((a,b)=>b.y-a.y||a.x-b.x),rows=[];
+  for(const t of its){const r=rows[rows.length-1];if(r&&Math.abs(r.y-t.y)<Math.max(r.z,t.z)*0.5){r.it.push(t);r.z=Math.max(r.z,t.z)}else rows.push({y:t.y,z:t.z,it:[t]})}
+  const segs=[];
+  for(const r of rows){r.it.sort((a,b)=>a.x-b.x);let g=null;
+    for(const t of r.it){if(g&&t.x-g.x1<Math.max(g.z,t.z)*1.2){const gap=t.x-g.x1;g.s+=(gap>t.z*0.12&&!/\s$/.test(g.s)&&!/^\s/.test(t.s)?" ":"")+t.s;g.it.push(t);g.x1=Math.max(g.x1,t.x+t.w);g.z=Math.max(g.z,t.z)}
+      else{g={x0:t.x,x1:t.x+t.w,y:r.y,z:t.z,s:t.s,it:[t]};segs.push(g)}}}
+  segs.forEach(g=>{g.s=g.s.replace(/\s+/g," ").trim();g.w=g.s.split(" ").length});
+  const isBody=g=>Math.abs(g.z-body)<=body*0.12;
+  const bodySegs=segs.filter(g=>isBody(g)&&g.w>=4&&g.y<H*0.93&&g.y>H*0.07);
+  if(!bodySegs.length)return {figs:[],drop:new Set()};
+  const L=Math.min(...bodySegs.map(g=>g.x0)),Rt=Math.max(...bodySegs.map(g=>g.x1)),TW=Rt-L,mid=(L+Rt)/2;
+  // two columns when most running-text lines sit in one half or the other
+  const nl=bodySegs.filter(g=>g.x1<mid+TW*0.03).length,nr=bodySegs.filter(g=>g.x0>mid-TW*0.03).length,nw=bodySegs.length-nl-nr;
+  const two=nl>=4&&nr>=4&&nw<(nl+nr)*0.35,colW=two?TW*0.47:TW;
+  const fullLine=g=>isBody(g)&&g.x1-g.x0>=colW*0.8&&g.w>=5&&(g.s.match(/\d/g)||[]).length<g.s.length*0.25;
+  const texty=g=>fullLine(g)||(isBody(g)&&g.w>=2&&segs.some(h=>h!==g&&fullLine(h)&&h.y>g.y&&h.y-g.y<Math.max(h.z,g.z)*1.8&&Math.abs(h.x0-g.x0)<body*2));
+  const heading=g=>g.w<=14&&/[A-Za-z]{3,}/.test(g.s)&&(/^(\d+(\.\d+){0,2}|[A-H](\.\d+){0,2})\.?\s+[A-Z]/.test(g.s)||g.z>=body*1.15);
+  const edgeBand=g=>g.y>H*0.93||g.y<H*0.06;
+  const caps=[];
+  segs.forEach(g=>{const m=g.s.match(CAPRE);if(!m||g.used)return;
+    // a real caption has space above it; "Fig. 4." mid-paragraph is just a reference
+    if(segs.some(h=>h!==g&&isBody(h)&&h.y>g.y&&h.y-g.y<Math.max(h.z,g.z)*1.35&&h.x1>g.x0&&h.x0<g.x1&&h.w>=5&&!CAPRE.test(h.s)))return;
+    const cs=[g];g.used=true;let last=g;
+    for(const h of segs){if(h.used||h.y>=last.y)continue;if(last.y-h.y>Math.max(last.z,h.z)*1.7)continue;
+      if(h.x0>=g.x0-body*1.5&&h.x0<=Math.max(g.x1,g.x0+body*3)&&Math.abs(h.z-g.z)<=g.z*0.2&&!CAPRE.test(h.s)){
+        // a row split into cells is the table starting, not more caption
+        if(segs.some(k=>k!==h&&Math.abs(k.y-h.y)<h.z*0.5&&k.x1>g.x0-body&&k.x0<g.x1+body))break;
+        cs.push(h);h.used=true;last=h}}
+    caps.push({cs,x0:Math.min(...cs.map(c=>c.x0)),x1:Math.max(...cs.map(c=>c.x1)),top:g.y+g.z,bot:last.y-last.z*0.35,type:/^t/i.test(m[1])?"Table":"Figure",num:m[2],y:g.y,z:g.z})});
+  const capSegs=new Set(caps.flatMap(c=>c.cs));
+  const taken=[],out=[];
+  const overlap=(a,b)=>{const ix=Math.max(0,Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)),iy=Math.max(0,Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0));return ix*iy/Math.max(1,Math.min((a.x1-a.x0)*(a.y1-a.y0),(b.x1-b.x0)*(b.y1-b.y0)))};
+  // figures first (their picture is almost always above the caption), then tables
+  for(const c of caps.slice().sort((a,b)=>(a.type==="Table")-(b.type==="Table"))){
+    const full=!two||(c.x0<mid-TW*0.05&&c.x1>mid+TW*0.05);
+    const sL=full?L:(c.x0+c.x1)/2<mid?L:mid,sR=full?Rt:(c.x0+c.x1)/2<mid?mid:Rt;
+    const inSpan=g=>g.x1>sL+2&&g.x0<sR-2;
+    const crossesGutter=g=>two&&!full&&g.x0<mid-body*0.5&&g.x1>mid+body*0.5;
+    const barrier=g=>inSpan(g)&&(texty(g)||heading(g)||edgeBand(g)||crossesGutter(g)||(capSegs.has(g)&&!c.cs.includes(g)));
+    const above=()=>{const bs=segs.filter(g=>g.y>c.top+1&&barrier(g));return {y0:c.top+1,y1:bs.length?Math.min(...bs.map(g=>g.y-g.z*0.35))-2:H*0.93}};
+    const below=()=>{const bs=segs.filter(g=>g.y+g.z<c.bot-1&&barrier(g));return {y0:bs.length?Math.max(...bs.map(g=>g.y+g.z))+2:H*0.06,y1:c.bot-1}};
+    const content=r=>segs.filter(g=>!capSegs.has(g)&&g.y>r.y0&&g.y<r.y1&&inSpan(g)&&!texty(g));
+    const ok=r=>r.y1-r.y0>=28&&r.y1-r.y0<=H*0.9&&!taken.some(t=>overlap({x0:sL,x1:sR,...r},t)>0.3);
+    const cands=c.type==="Table"?[below(),above()]:[above(),below()];
+    let r=null;
+    if(c.type==="Table"){const sc=x=>ok(x)?content(x).filter(g=>/\d/.test(g.s)).length+content(x).length*0.2:-1;r=sc(cands[0])>=sc(cands[1])?cands[0]:cands[1];if(!ok(r))r=null}
+    else r=cands.find(ok)||null;
+    if(!r)continue;
+    const inside=content(r);
+    let x0=sL,x1=sR;inside.forEach(g=>{x0=Math.min(x0,g.x0);x1=Math.max(x1,g.x1)});
+    if(two&&!full){x0=Math.max(x0,sL-body*1.5);x1=Math.min(x1,sR+body*1.5)}
+    x0=Math.max(view[0],x0-6);x1=Math.min(view[2],x1+6);
+    taken.push({x0,x1,y0:r.y0,y1:r.y1});
+    out.push({c,inside,full,fig:{pg,type:c.type,label:c.type+" "+c.num,cap:c.cs.map(g=>g.s).join(" ").replace(/\s+/g," ").trim(),x0,x1,y0:Math.max(view[1],r.y0-3),y1:Math.min(view[3],r.y1+3),capY:c.y,capZ:c.z,capX:c.x0,full:full&&two}});
+  }
+  // anything printed inside a figure (axis labels, table cells) belongs to the picture, not the text
+  const drop=new Set();out.forEach(o=>{o.inside.forEach(g=>g.it.forEach(t=>drop.add(t)));o.c.cs.forEach(g=>g.it.forEach(t=>drop.add(t)))});
+  return {figs:out.map(o=>o.fig).sort((a,b)=>b.capY-a.capY),drop};
+}
+
 /* -------- exact text: rebuild paragraphs and headings from the PDF's text layer -------- */
 async function extract(onProg){
   if(R.blocks)return R.blocks;
-  const n=R.doc.numPages,pages=[];
+  const n=R.doc.numPages,pages=[],figs=[];R.figs=figs;
   for(let i=1;i<=n;i++){
     const pg=await R.doc.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
     if(!R.text[i])R.text[i]=tc.items.map(t=>t.str+(t.hasEOL?"\n":" ")).join("");
     const items=tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01&&Math.abs(t.transform[2])<0.01)
       .map(t=>({s:t.str,x:t.transform[4],y:t.transform[5],w:t.width,z:Math.abs(t.transform[3])||t.height||10}));
-    pages.push({W:vp.width,H:vp.height,items});onProg&&onProg(i,n);
+    let found={figs:[],drop:new Set()};try{found=findFigs(items,vp.width,vp.height,pg.view,i)}catch(e){console.warn(e)}
+    const base=figs.length;found.figs.forEach((f,k)=>{f.i=base+k;figs.push(f)});
+    pages.push({W:vp.width,H:vp.height,items:items.filter(t=>!found.drop.has(t)),figs:found.figs});onProg&&onProg(i,n);
   }
   const all=[];
   pages.forEach((pg,pi)=>{
@@ -57,7 +126,10 @@ async function extract(onProg){
       if(L&&L.c===t.c&&Math.abs(L.y-t.y)<Math.max(L.z,t.z)*0.55){L.it.push(t);L.z=Math.max(L.z,t.z)}
       else{L={it:[t],y:t.y,z:t.z,c:t.c,pg:pi+1,W,H};lines.push(L)}
     }
+    for(const f of pg.figs||[]){lines.push({fig:f.i,s:"[figure]",y:f.capY,z:f.capZ,c:f.full?(f.capY>=topY?-1:0):(two&&f.capX>=W/2?1:0),pg:pi+1,W,H,x0:f.x0,x1:f.x1})}
+    lines.sort((a,b)=>a.c-b.c||b.y-a.y);
     for(const l of lines){
+      if(l.fig!=null){all.push(l);continue}
       l.it.sort((a,b)=>a.x-b.x);let s="",x1=-1e9;
       for(const t of l.it){const gap=t.x-x1;s+=(s&&gap>t.z*0.18&&!/\s$/.test(s)&&!/^\s/.test(t.s)?" ":"")+t.s;x1=Math.max(x1,t.x+t.w)}
       l.s=s.replace(/\s+/g," ").trim();l.x0=l.it[0].x;l.x1=x1;delete l.it;
@@ -70,7 +142,7 @@ async function extract(onProg){
   const edge=l=>(l.y>l.H*0.93||l.y<l.H*0.065)?l.s.replace(/\d+/g,"#").toLowerCase():null;
   const cnt={};all.forEach(l=>{const k=edge(l);if(k)cnt[k]=(cnt[k]||0)+1});
   const lines=all.filter(l=>{if(/^arXiv:\d{4}\.\d{4,5}/.test(l.s))return false;const k=edge(l);if(!k)return true;if(/^[#\s\-–]*$|^page #/.test(k))return false;return pages.length<2||cnt[k]<Math.max(2,Math.ceil(pages.length*0.4))});
-  const bounds={};lines.forEach(l=>{if(Math.abs(l.z-body)>body*0.2)return;const k=l.pg+"_"+l.c,b=bounds[k]||(bounds[k]={L:1e9,R:-1e9});b.L=Math.min(b.L,l.x0);b.R=Math.max(b.R,l.x1)});
+  const bounds={};lines.forEach(l=>{if(l.fig!=null||Math.abs(l.z-body)>body*0.2)return;const k=l.pg+"_"+l.c,b=bounds[k]||(bounds[k]={L:1e9,R:-1e9});b.L=Math.min(b.L,l.x0);b.R=Math.max(b.R,l.x1)});
   const HEAD=/^(abstract|introduction|related work|background|preliminaries|methods?|approach|experiments?|experimental setup|results|evaluation|analysis|discussion|conclusions?|limitations|future work|references|bibliography|acknowledge?ments?|appendix|appendices)$/i;
   const NUMHEAD=/^(\d+(\.\d+){0,2}\.?|[A-H](\.\d+){0,2}\.?)\s+[A-Z].{1,90}$/;
   const ENDS=/[.!?:)"”]$/;
@@ -78,6 +150,7 @@ async function extract(onProg){
   // a heading has real words: mostly letters, with at least one word of 3+ letters
   const wordy=x=>/[A-Za-z]{3,}/.test(x)&&(x.match(/[A-Za-z]/g)||[]).length>=x.replace(/\s/g,"").length*0.6;
   for(const l of lines){
+    if(l.fig!=null){const f=R.figs[l.fig];if(cur&&cur.k==="title")titleDone=true;cur={k:"fig",t:f.cap,pg:l.pg,fig:l.fig};blocks.push(cur);prev=null;continue}
     const t=l.s,big=l.z>=body*1.15,bd=bounds[l.pg+"_"+l.c]||{L:l.x0,R:l.x1},short=l.x1<bd.R-body*3;
     if(!titleDone&&l.pg===1&&l.z>=body*1.4&&t.length<200){
       if(cur&&cur.k==="title"){cur.t+=" "+t;prev=l;continue}
@@ -167,6 +240,42 @@ function markup(t,hls,flash){
   for(const [a,b,c] of rs){if(a<pos)continue;out+=esc(t.slice(pos,a))+`<mark class="${c}">`+esc(t.slice(a,b))+"</mark>";pos=b}
   return out+esc(t.slice(pos));
 }
+/* -------- drawing figures from the PDF page -------- */
+async function figUrl(fi,tw){
+  const f=R.figs[fi],myR=R;R.figUrl=R.figUrl||{};const key=fi+"@"+Math.round(tw/200);
+  if(R.figUrl[key])return R.figUrl[key];
+  const page=await R.doc.getPage(f.pg),v=page.view,w=f.x1-f.x0,h=f.y1-f.y0,s=Math.min(5,Math.max(0.5,tw/w));
+  const vp=page.getViewport({scale:s,offsetX:-(f.x0-v[0])*s,offsetY:-(v[3]-f.y1)*s});
+  const cv=document.createElement("canvas");cv.width=Math.ceil(w*s);cv.height=Math.ceil(h*s);
+  const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);
+  await page.render({canvasContext:ctx,viewport:vp,background:"#fff"}).promise;
+  if(myR!==R)return null;
+  const url=await new Promise(r=>cv.toBlob(b=>r(b?URL.createObjectURL(b):null),"image/png"));
+  if(url)R.figUrl[key]=url;return url;
+}
+async function drawFig(el){
+  if(el.dataset.done)return;el.dataset.done=1;
+  try{const w=(el.clientWidth||600)*Math.min(devicePixelRatio||1,2);const u=await figUrl(+el.dataset.fig,Math.min(2000,Math.max(700,w)));if(!u||!el.isConnected)return;
+    const img=el.querySelector("img");img.onload=()=>el.classList.add("ok");img.src=u}
+  catch(e){console.warn(e);delete el.dataset.done;const l=el.querySelector(".figload");if(l)l.textContent="Couldn't draw this figure. See the Pages view."}
+}
+async function openFig(fi){
+  const f=R.figs[fi];if(!f)return;
+  const ov=document.createElement("div");ov.className="figov";ov.setAttribute("role","dialog");ov.setAttribute("aria-label",f.label);
+  ov.innerHTML=`<div class="figovbar"><span>${esc(f.label)} · page ${f.pg}</span><span class="controls" style="gap:6px"><button class="btn sm" data-z>Zoom in</button><button class="btn sm pri" data-x>Close</button></span></div><div class="figovsc"><img alt="${esc(f.label)}"></div><p class="figovcap">${esc(f.cap)}</p>`;
+  document.body.appendChild(ov);document.body.style.overflow="hidden";
+  const close=()=>{ov.remove();document.body.style.overflow="";removeEventListener("keydown",key)},key=e=>{if(e.key==="Escape")close()};
+  addEventListener("keydown",key);ov.querySelector("[data-x]").onclick=close;ov.onclick=e=>{if(e.target===ov)close()};
+  const z=ov.querySelector("[data-z]"),sc=ov.querySelector(".figovsc");z.onclick=()=>{const on=sc.classList.toggle("big");z.textContent=on?"Fit":"Zoom in"};
+  const img=ov.querySelector("img");const u=await figUrl(fi,Math.min(3000,Math.max(1200,innerWidth*Math.min(devicePixelRatio||1,2)*2)));if(u)img.src=u;ov.querySelector("[data-x]").focus();
+}
+async function explainFig(p,fi){
+  const f=R.figs[fi];if(!f||!sample)return;openSide("tutor");
+  let img=null;try{const lim=sample.limits?await sample.limits():null;if(lim&&lim.images){const u=await figUrl(fi,1400);if(u)img=await (await fetch(u)).blob()}}catch(e){}
+  const k=f.type.toLowerCase();
+  ask(p,`${img?`The attached image is ${f.label} from page ${f.pg} of the paper, cropped from the PDF.`:`(The image itself can't be shown to you, only its caption.)`} Its caption, exact text from the PDF:\n"""${f.cap.slice(0,1500)}"""\n\nExplain simply what this ${k} shows: what each axis, panel, row or column means, the one or two things a reader should notice, and what it tells us about the paper's argument.${img?"":" Work from the caption and say that you can't see the image."}`,`Explain ${f.label}`,img?{images:[img]}:undefined);
+}
+
 /* -------- parts: foldable segments with recaps -------- */
 function segsOf(){
   if(R.segs)return R.segs;
@@ -185,7 +294,7 @@ function segsOf(){
   return R.segs=segs;
 }
 function segOfBlock(bi){const segs=segsOf();return segs.find(x=>(x.pre||[]).includes(bi)||x.idx.includes(bi))}
-function segText(x){return (x.pre||[]).concat(x.idx).map(i=>R.blocks[i]).map(b=>b.k==="h"?"\n## "+b.t:b.t).join("\n")}
+function segText(x){return (x.pre||[]).concat(x.idx).map(i=>R.blocks[i]).map(b=>b.k==="h"?"\n## "+b.t:b.k==="fig"?"[Caption] "+b.t:b.t).join("\n")}
 function shutMap(p){return drafts["shut_"+p.id]=drafts["shut_"+p.id]||{}}
 function isShut(p,x){const m=shutMap(p);return m[x.k]!==undefined?m[x.k]:false}
 function recapHtml(p,x){
@@ -208,6 +317,8 @@ function articleHtml(p,flash){
   const s=st(p.id),hls=s.hl||[],refs=[],seen=new Set(s.seen||[]),segs=segsOf();
   const blk=(i)=>{const b=R.blocks[i],fl=flash&&flash.b===i?flash.t:null;
     if(b.k==="title")return `<div class="ptitle" data-b="${i}">${esc(b.t)}</div>`;
+    if(b.k==="fig"){const f=R.figs[b.fig],w=Math.round(f.x1-f.x0),h=Math.round(f.y1-f.y0);
+      return `<figure class="pfig" data-b="${i}" data-pg="${b.pg}" data-fig="${b.fig}"><button class="figimg" data-figopen="${b.fig}" style="aspect-ratio:${w}/${h}" aria-label="Enlarge ${esc(f.label)}"><img alt="${esc(f.label)} from page ${f.pg}"><span class="figload">Drawing ${esc(f.label.toLowerCase())}…</span></button><figcaption>${markup(b.t,hls,fl)}</figcaption><div class="figacts"><span class="meta">Page ${f.pg}</span><button class="btn sm" data-figask="${b.fig}" ${sample?"":"hidden"}>Explain this ${f.type.toLowerCase()}</button></div></figure>`}
     if(b.k==="h")return `<h${b.lvl} id="sec${i}" data-b="${i}" data-pg="${b.pg}">${esc(b.t)}</h${b.lvl}>`;
     return `<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl)}</p>`};
   R.blocks.forEach((b,i)=>{if(b.refs&&b.k==="p")refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,flash&&flash.b===i?flash.t:null)}</p>`)});
@@ -274,7 +385,7 @@ ${todo.map(x=>`=== PART ${x.k+1}: ${x.title} ===\n${segText(x).slice(0,per)}`).j
 }
 
 /* -------- the rail: a map of the parts along the edge of the screen -------- */
-let railScroll=null,partIO=null,jumpAt=0;const wasIn=new Set();
+let figIO=null,railScroll=null,partIO=null,jumpAt=0;const wasIn=new Set();
 function curPart(){const secs=[...document.querySelectorAll("#article .part")];let k=0;for(const s of secs){if(s.getBoundingClientRect().top<160)k=+s.dataset.part;else break}return k}
 function renderRail(p){
   const rail=$("#rail");if(!rail)return;
@@ -302,7 +413,12 @@ function wireParts(p){
     const fa=e.target.closest("[data-foldall]");if(fa){const how=fa.dataset.foldall,seen=new Set(st(p.id).seen||[]);segsOf().forEach(x=>setShut(p,x.k,how==="all"?true:how==="none"?false:seen.has(x.key)));if(how==="read"&&!seen.size)toast("Nothing marked read yet. Parts count as read when you reach their end.");return}
     const su=e.target.closest("[data-sumup]");if(su){recapPart(p,+su.dataset.sumup,su);return}
     if(e.target.closest("#recapall")){recapAll(p,e.target.closest("#recapall"));return}
+    const fo=e.target.closest("[data-figopen]");if(fo){openFig(+fo.dataset.figopen);return}
+    const fq=e.target.closest("[data-figask]");if(fq){explainFig(p,+fq.dataset.figask);return}
   };
+  if(figIO)figIO.disconnect();
+  figIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){figIO.unobserve(e.target);drawFig(e.target)}}),{rootMargin:"600px 0px"});
+  box.querySelectorAll(".pfig").forEach(el=>{const u=R.figUrl&&Object.entries(R.figUrl).find(([k])=>k.startsWith(el.dataset.fig+"@"));if(u){const img=el.querySelector("img");img.onload=()=>el.classList.add("ok");img.src=u[1];el.dataset.done=1}else figIO.observe(el)});
   const af=$("#autofold");if(af)af.onchange=()=>{try{localStorage.setItem("pl_autofold",af.checked?"1":"0")}catch(e){}toast(af.checked?"Parts fold when you scroll past their end":"Parts stay open")};
   if(partIO)partIO.disconnect();wasIn.clear();
   partIO=new IntersectionObserver(es=>es.forEach(e=>{
@@ -496,7 +612,7 @@ function wireReader(p){
   document.addEventListener("selectionchange",onSel);
   let lastW=$("#rview").clientWidth;
   const ro=new ResizeObserver(()=>{const w=$("#rview")?.clientWidth||0;if(R&&R.pid===p.id&&readMode==="pages"&&Math.abs(w-lastW)>40){lastW=w;layoutPages()}});ro.observe($("#rview"));
-  cleanup=()=>{document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
+  cleanup=()=>{document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
   if(R&&R.pid===p.id)showView(p);
   else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF. Choose the file again.");wireGet(p)}});
 }

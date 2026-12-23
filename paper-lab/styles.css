@@ -389,3 +389,21 @@ canvas{display:block;width:100%;border-radius:14px;background:var(--zone);touch-
 .mchip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .mchip span{color:var(--mute);font-weight:500}
 .mapwrap:has(.mapvw){overflow:clip;border-radius:20px}
+
+/* figures drawn from the PDF */
+.pfig{margin:8px 0 26px;font-family:var(--sans)}
+.figimg{all:unset;box-sizing:border-box;display:block;width:100%;position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:zoom-in}
+.figimg img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .2s}
+.pfig.ok .figimg img{opacity:1}
+.figload{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:#777}
+.pfig.ok .figload{display:none}
+.figimg:focus-visible{outline:2px solid var(--tc);outline-offset:2px}
+.pfig figcaption{font-size:14.5px;line-height:1.5;color:var(--mute);margin-top:8px}
+.figacts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.figov{position:fixed;inset:0;z-index:60;background:rgba(10,11,14,.86);display:flex;flex-direction:column;gap:8px;padding:10px}
+.figovbar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;font:600 14px var(--sans)}
+.figovsc{flex:1;overflow:auto;background:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center;touch-action:pan-x pan-y pinch-zoom}
+.figovsc img{max-width:100%;max-height:100%;object-fit:contain}
+.figovsc.big{display:block}.figovsc.big img{max-width:none;max-height:none;width:220%}
+.figovcap{color:#ddd;font:14px/1.45 var(--sans);margin:0;max-height:22vh;overflow:auto}
+.figov [data-z]{background:#fff;color:#16181d;border-color:#fff}
