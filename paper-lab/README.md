@@ -21,4 +21,4 @@ Storage: inside Claude the library syncs per user through the artifact database 
 Figures and tables are found by their captions, cut from the PDF page and shown inline in the Text view. Tap one to enlarge it, or use "Explain this figure" to send the image to Claude.
 
 ## Selecting and highlighting
-On touch screens, **Tap to select** is on by default: tap a sentence to select it, tap another to stretch the selection, tap inside it to clear. This avoids the phone's long-press magnifier. With a mouse, drag as usual; the selection snaps to whole words. Highlights are saved by their exact position in the paragraph, and tapping a highlighted sentence offers **Unhighlight**.
+Long-press and drag to select, as usual. **Tap to select** in the reader toolbar is optional: tap a sentence to select it, tap another to stretch the selection, tap inside it to clear. Selections snap to whole words. Highlights are saved by their exact position in the paragraph, and tapping a highlighted sentence offers **Unhighlight**.

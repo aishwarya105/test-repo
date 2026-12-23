@@ -261,8 +261,8 @@ function markup(t,hls,flash,o){
     out+=o.sent?`<span class="sn" data-s="${sa}" data-e="${se}">${inner}</span>`:inner}
   return out;
 }
-/* tap-to-select: on by default on touch screens, where long-press selection brings up the magnifier */
-function tapSel(){const v=localStorage.getItem("pl_tapsel");return v==null?matchMedia("(pointer:coarse)").matches:v==="1"}
+/* tap-to-select: optional, off unless you turn it on; long-press selection is the default */
+function tapSel(){return localStorage.getItem("pl_tapsel2")==="1"}
 let pick=null; // {pid,b0,a0,b1,e1}: a selection made by tapping sentences
 const selBlock=i=>{const b=R&&R.blocks[i];return b&&(b.k==="p"||b.k==="fig")};
 function pickFor(i){if(!pick||!R||pick.pid!==R.pid||i<pick.b0||i>pick.b1||!selBlock(i))return null;const t=R.blocks[i].t;return [i===pick.b0?pick.a0:0,i===pick.b1?pick.e1:t.length]}
@@ -703,7 +703,7 @@ function wireReader(p){
   document.addEventListener("selectionchange",onSel);
   let lastW=$("#rview").clientWidth;
   const ro=new ResizeObserver(()=>{const w=$("#rview")?.clientWidth||0;if(R&&R.pid===p.id&&readMode==="pages"&&Math.abs(w-lastW)>40){lastW=w;layoutPages()}});ro.observe($("#rview"));
-  const tb=$("#tapsel");if(tb)tb.onclick=()=>{const on=!tapSel();localStorage.setItem("pl_tapsel",on?"1":"0");tb.setAttribute("aria-pressed",on);pick=null;setSel(p,null);if(R&&R.blocks&&readMode==="text")rerenderArticleKeep(p);toast(on?"Tap a sentence to select it; tap another to stretch the selection.":"Long-press and drag to select text.")};
+  const tb=$("#tapsel");if(tb)tb.onclick=()=>{const on=!tapSel();localStorage.setItem("pl_tapsel2",on?"1":"0");tb.setAttribute("aria-pressed",on);pick=null;setSel(p,null);if(R&&R.blocks&&readMode==="text")rerenderArticleKeep(p);toast(on?"Tap a sentence to select it; tap another to stretch the selection.":"Long-press and drag to select text.")};
   cleanup=()=>{pick=null;selState=null;document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
   if(R&&R.pid===p.id)showView(p);
   else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF. Choose the file again.");wireGet(p)}});
