@@ -42,6 +42,8 @@ function mapSvg(){
 /* Phone map: years run down the page, each research area is a narrow column, papers are dots */
 const TRS=["Basics","LMs","Scale","Vision","Reason","Safety","Agents","Evals","Trust","Craft","Recs"];
 const isNarrow=()=>matchMedia("(max-width:760px)").matches;
+// condensed (vertical) or wide timeline: your pick is remembered; otherwise narrow screens get condensed
+const mapCondensed=()=>{const v=localStorage.getItem("pl_mapmode");return v?v==="v":isNarrow()};
 const mapSel={id:null,lane:null};
 function mapV(){
   const years=[...new Set(P.map(p=>p.y))].sort((a,b)=>b-a);   // newest first
@@ -132,8 +134,8 @@ function viewPath(){
 <div class="controls" style="margin-top:22px"><a class="btn pri" href="#${esc(f.id)}-read">${reading.length?"Continue reading":"Start reading"}</a><a class="btn" href="#library">Browse the library</a></div></div>
 <a class="feature hidesm" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
 </section>
-<section class="sec" style="padding-top:16px"><h2>The timeline</h2>${isNarrow()&&!drafts.mapWide?`<p class="sub">Newest at the top; each column is a research area. Tap a dot to see what it builds on and what came after, or tap a column name to focus it.</p>`:`<p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>`}${isNarrow()?`<div class="seg" role="group" aria-label="Map layout" style="margin:0 0 12px"><button data-mapwide="0" aria-pressed="${!drafts.mapWide}">Phone view</button><button data-mapwide="1" aria-pressed="${!!drafts.mapWide}">Wide view</button></div>`:""}
-<div class="mapwrap">${isNarrow()&&!drafts.mapWide?mapV():`<div class="scroll">${mapSvg()}</div>`}
+<section class="sec" style="padding-top:16px"><h2>The timeline</h2>${mapCondensed()?`<p class="sub">Newest at the top; each column is a research area. Tap a dot to see what it builds on and what came after, or tap a column name to focus it.</p>`:`<p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>`}<div class="seg" role="group" aria-label="Timeline layout" style="margin:0 0 12px"><button data-mapwide="0" aria-pressed="${mapCondensed()}">Condensed</button><button data-mapwide="1" aria-pressed="${!mapCondensed()}">Wide</button></div>
+<div class="mapwrap">${mapCondensed()?mapV():`<div class="scroll">${mapSvg()}</div>`}
 <div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2026 →</span></div></div></section>
 ${casesStrip()}
 ${rolesHtml()}
@@ -263,7 +265,7 @@ function after(){
     $("#addq").oninput=e=>drafts.addq=e.target.value;
     $("#addform").onsubmit=e=>{e.preventDefault();addPaper()};
   }
-  if(cur.view==="path"){wireLatest();wireMapV();document.querySelectorAll("[data-mapwide]").forEach(b=>b.onclick=()=>{drafts.mapWide=b.dataset.mapwide==="1";mapSel.id=null;mapSel.lane=null;const y=scrollY;render();scrollTo(0,y)});
+  if(cur.view==="path"){wireLatest();wireMapV();document.querySelectorAll("[data-mapwide]").forEach(b=>b.onclick=()=>{localStorage.setItem("pl_mapmode",b.dataset.mapwide==="1"?"w":"v");mapSel.id=null;mapSel.lane=null;const y=scrollY;render();scrollTo(0,y)});
     if(!mapMQ){mapMQ=matchMedia("(max-width:760px)");mapMQ.addEventListener("change",()=>{if(cur.view==="path"){const y=scrollY;render();scrollTo(0,y)}})}document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{drafts.role=b.dataset.role;const y=scrollY;render();scrollTo(0,y)});const sc=document.querySelector(".mapwrap .scroll"),mh=$("#maphint");if(sc&&mh){const f=()=>{mh.hidden=sc.scrollWidth<=sc.clientWidth+4||sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-20};f();sc.onscroll=f}}
   if(cur.view==="notes"){const q=$("#noteq");q.oninput=()=>{drafts.noteq=q.value;const pos=q.selectionStart;render();const n=$("#noteq");n.focus();n.setSelectionRange(pos,pos)}}
   if(cur.view==="cases"||cur.view==="case"){wireCases();return}

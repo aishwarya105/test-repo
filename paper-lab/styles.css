@@ -420,3 +420,5 @@ mark.hl.pick{background:color-mix(in srgb,var(--tc) 30%,var(--mark))}
 .selbar [data-sel=clear][hidden]{display:none}
 @media(max-width:560px){.selbar{flex-wrap:nowrap;overflow:visible}.selbar [data-sel=clear]{padding:0}}
 @media(max-width:360px){.selbar button{padding:6px 6px;font-size:12.5px}}
+.mapvw{max-width:600px;margin:0 auto}
+@media(min-width:761px){.msheet{max-width:600px;left:50%!important;right:auto!important;transform:translateX(-50%)}}
