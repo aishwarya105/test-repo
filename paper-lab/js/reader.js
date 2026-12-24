@@ -14,20 +14,40 @@ const srcFor=p=>st(p.id).pdf?{url:"/_blob/"+st(p.id).pdf}:bundled(p)?{url:bundle
 const NORM=s=>String(s).replace(/\u00ad/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[‐‑‒–—]/g,"-").replace(/ﬁ/g,"fi").replace(/ﬂ/g,"fl").replace(/ﬀ/g,"ff").replace(/ﬃ/g,"ffi").replace(/ﬄ/g,"ffl").replace(/-\s+(?=[a-z])/g,"").replace(/\s+/g," ").trim().toLowerCase();
 
 /* -------- open a PDF -------- */
+let openErr="";
 async function openDoc(p,src){
   if(R&&R.pid===p.id&&R.doc)return true;
   if(Rloading&&Rloading.pid===p.id)return Rloading.prom;
   const prom=(async()=>{
     const lib=await getPdfLib();
-    const opts=src.url?{...src,disableRange:true,disableStream:true}:src;
+    let opts=src;
+    if(src.url){
+      // download the whole file first, with a visible byte count, so the network can't stall the reading later
+      const ctl=new AbortController();let idle=setTimeout(()=>ctl.abort(),30000);
+      const show=t=>{const pr=$("#rprog");if(pr)pr.textContent=t};
+      show("Downloading the PDF…");
+      let res;try{res=await fetch(src.url,{signal:ctl.signal})}catch(e){clearTimeout(idle);throw new Error("Couldn't download the PDF ("+(e.name==="AbortError"?"no response for 30 seconds":e.message)+")")}
+      if(!res.ok){clearTimeout(idle);throw new Error("Couldn't download the PDF (server said "+res.status+")")}
+      const total=+res.headers.get("content-length")||0,mb=x=>(x/1048576).toFixed(1);let buf;
+      if(res.body&&res.body.getReader){const rd=res.body.getReader(),chunks=[];let got=0;
+        try{for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;clearTimeout(idle);idle=setTimeout(()=>ctl.abort(),30000);
+          const pb=$("#rprogb");if(pb&&total)pb.style.width=(got/total*100)+"%";show(`Downloading the PDF… ${mb(got)}${total?" of "+mb(total):""} MB`)}}
+        catch(e){clearTimeout(idle);throw new Error("The PDF download stopped partway ("+(e.name==="AbortError"?"no data for 30 seconds":e.message)+")")}
+        buf=new Uint8Array(got);let o=0;for(const c of chunks){buf.set(c,o);o+=c.length}}
+      else buf=new Uint8Array(await res.arrayBuffer());
+      clearTimeout(idle);show("Opening the PDF…");
+      opts={data:buf};
+    }
     const task=lib.getDocument(opts);
     const doc=await Promise.race([task.promise,new Promise((_,rej)=>setTimeout(()=>{rej(new Error("timeout"));try{task.destroy()}catch(e){}},45000))]);
     if(R&&R.doc&&R.doc!==doc)R.doc.destroy();
     R={pid:p.id,doc,zoom:1,cur:Math.min(st(p.id).page||1,doc.numPages),text:{},blocks:null};
     return true;
   })();
-  Rloading={pid:p.id,prom};
-  try{return await prom}catch(e){console.warn(e);return false}finally{if(Rloading&&Rloading.prom===prom)Rloading=null}
+  // every caller gets true/false, never an unhandled error
+  const safe=prom.then(()=>true,e=>{console.warn(e);openErr=String(e&&e.message||e);return false}).finally(()=>{if(Rloading&&Rloading.prom===safe)Rloading=null});
+  Rloading={pid:p.id,prom:safe};
+  return safe;
 }
 async function ensureDoc(p){const s=srcFor(p);if(!s)return false;return openDoc(p,s)}
 
@@ -744,7 +764,7 @@ function wireReader(p){
   const tb=$("#tapsel");if(tb)tb.onclick=()=>{const on=!tapSel();localStorage.setItem("pl_tapsel2",on?"1":"0");tb.setAttribute("aria-pressed",on);pick=null;setSel(p,null);if(R&&R.blocks&&readMode==="text")rerenderArticleKeep(p);toast(on?"Tap a sentence to select it; tap another to stretch the selection.":"Long-press and drag to select text.")};
   cleanup=()=>{pick=null;selState=null;document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
   if(R&&R.pid===p.id)showView(p);
-  else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF. Choose the file again.");wireGet(p)}});
+  else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF"+(openErr?": "+openErr:"")+". Reload to try again, or choose the file.");wireGet(p)}});
 }
 
 /* -------- paper map, built by Claude from the exact text -------- */
