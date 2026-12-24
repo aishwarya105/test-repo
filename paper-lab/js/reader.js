@@ -428,10 +428,23 @@ function swapRecap(p,box,x){
 }
 function foldBtn(x){return `<button class="btn sm foldb" data-fold="${x.k}">Fold this part</button>`}
 function autoFold(){try{return localStorage.getItem("pl_autofold")!=="0"}catch(e){return true}}
-function foldKeep(p,k){ // fold part k without the page jumping
-  const next=$("#part"+(k+1))||$("#article details");const before=next?next.getBoundingClientRect().top:0;
-  setShut(p,k,true);
-  if(next){const d=next.getBoundingClientRect().top-before;if(d)scrollBy(0,d)}
+// Auto-fold waits until the page is still and no finger is down: on phones, moving the page
+// mid-swipe makes it land somewhere else. Then it keeps the line you're reading where it was.
+let foldQ=new Set(),foldT=null,touching=false,foldP=null;
+function foldKeep(p,k){foldP=p;foldQ.add(k);armFold()}
+function armFold(){clearTimeout(foldT);if(foldQ.size)foldT=setTimeout(runFolds,700)}
+function runFolds(){
+  const p=foldP;if(!foldQ.size||!p||!$("#article"))return;
+  if(touching||selBusy()){armFold();return}
+  const y=Math.min(innerHeight-10,170);let a=document.elementFromPoint(innerWidth/2,y);
+  a=a&&a.closest("#article [data-b], #article .parth, #article .recap, #article .parttools");
+  const ks=[...foldQ].filter(k=>{const sec=$("#part"+k);return sec&&!(a&&sec.contains(a))&&sec.getBoundingClientRect().bottom<y});
+  foldQ=new Set([...foldQ].filter(k=>!ks.includes(k)&&$("#part"+k)&&!isShut(p,segsOf()[k])));
+  if(!ks.length){armFold();return}
+  const before=a?a.getBoundingClientRect().top:null;
+  ks.forEach(k=>setShut(p,k,true));
+  if(a&&a.isConnected){const d=a.getBoundingClientRect().top-before;if(d)scrollBy({top:d,left:0,behavior:"instant"})}
+  armFold();
 }
 function articleHtml(p,flash){
   const s=st(p.id),hls=s.hl||[],refs=[],seen=new Set(s.seen||[]),segs=segsOf(),ts=tapSel();
@@ -542,6 +555,11 @@ function wireParts(p){
     const fo=e.target.closest("[data-figopen]");if(fo){openFig(+fo.dataset.figopen);return}
     const fq=e.target.closest("[data-figask]");if(fq){explainFig(p,+fq.dataset.figask);return}
   };
+  if(!wireParts.touchOn){wireParts.touchOn=1;
+    addEventListener("touchstart",()=>{touching=true;clearTimeout(foldT)},{passive:true});
+    addEventListener("touchend",()=>{touching=false;armFold()},{passive:true});
+    addEventListener("touchcancel",()=>{touching=false;armFold()},{passive:true});
+    addEventListener("scroll",()=>{if(foldQ.size)armFold()},{passive:true})}
   if(figIO)figIO.disconnect();
   figIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){figIO.unobserve(e.target);drawFig(e.target)}}),{rootMargin:"600px 0px"});
   box.querySelectorAll(".pfig").forEach(el=>figIO.observe(el));
@@ -626,7 +644,7 @@ async function showText(p,flash){
   tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const i=e.target.id.slice(3);document.querySelectorAll("#toc a").forEach(a=>a.classList.toggle("on",a.dataset.sec===i))}}),{rootMargin:"-130px 0px -70% 0px"});
   hs.forEach(([b,i])=>{const el=document.getElementById("sec"+i);if(el)tocIO.observe(el)});
   if(flash){const m=box.querySelector("mark.flash")||box.querySelector(`[data-b="${flash.b}"]`);if(m)setTimeout(()=>m.scrollIntoView({block:"center",behavior:reduce?"auto":"smooth"}),60)}
-  else{const pg=st(p.id).page;if(pg>1){const el=box.querySelector(`p[data-pg="${pg}"]`);if(el)(el.offsetParent?el:el.closest(".part")||el).scrollIntoView({block:"start"})}}
+  else if(scrollY<200){const pg=st(p.id).page;if(pg>1){const el=box.querySelector(`p[data-pg="${pg}"]`);if(el)(el.offsetParent?el:el.closest(".part")||el).scrollIntoView({block:"start"})}}
   R.pgIO&&R.pgIO.disconnect();
   R.pgIO=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){const n=+e.target.dataset.pg;if(n&&ready&&st(p.id).page!==n){R.cur=n;save(p.id,{page:n},4000)}}},{rootMargin:"-45% 0px -50% 0px"});
   box.querySelectorAll("p[data-pg]").forEach(el=>R.pgIO.observe(el));
@@ -764,7 +782,7 @@ function wireReader(p){
   let lastW=$("#rview").clientWidth;
   const ro=new ResizeObserver(()=>{const w=$("#rview")?.clientWidth||0;if(R&&R.pid===p.id&&readMode==="pages"&&Math.abs(w-lastW)>40){lastW=w;layoutPages()}});ro.observe($("#rview"));
   const tb=$("#tapsel");if(tb)tb.onclick=()=>{const on=!tapSel();localStorage.setItem("pl_tapsel2",on?"1":"0");tb.setAttribute("aria-pressed",on);pick=null;setSel(p,null);if(R&&R.blocks&&readMode==="text")rerenderArticleKeep(p);toast(on?"Tap a sentence to select it; tap another to stretch the selection.":"Long-press and drag to select text.")};
-  cleanup=()=>{pick=null;selState=null;document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
+  cleanup=()=>{pick=null;selState=null;foldQ.clear();clearTimeout(foldT);document.removeEventListener("selectionchange",onSel);if(railScroll){removeEventListener("scroll",railScroll);railScroll=null}if(partIO)partIO.disconnect();if(figIO)figIO.disconnect();ro.disconnect();if(tocIO)tocIO.disconnect();if(R){R.io&&R.io.disconnect();R.vis&&R.vis.disconnect();R.pgIO&&R.pgIO.disconnect()}};
   if(R&&R.pid===p.id)showView(p);
   else if(srcFor(p))ensureDoc(p).then(ok=>{if(cur.view!=="paper"||cur.id!==p.id||cur.tab!=="read")return;if(ok)showView(p);else{$("#rview").innerHTML=getPdfPanel(p,"Couldn't open the saved PDF"+(openErr?": "+openErr:"")+". Reload to try again, or choose the file.");wireGet(p)}});
 }
