@@ -21,7 +21,7 @@ async function openDoc(p,src){
     const lib=await getPdfLib();
     const opts=src.url?{...src,disableRange:true,disableStream:true}:src;
     const task=lib.getDocument(opts);
-    const doc=await Promise.race([task.promise,new Promise((_,rej)=>setTimeout(()=>{rej(new Error("timeout"));try{task.destroy()}catch(e){}},90000))]);
+    const doc=await Promise.race([task.promise,new Promise((_,rej)=>setTimeout(()=>{rej(new Error("timeout"));try{task.destroy()}catch(e){}},45000))]);
     if(R&&R.doc&&R.doc!==doc)R.doc.destroy();
     R={pid:p.id,doc,zoom:1,cur:Math.min(st(p.id).page||1,doc.numPages),text:{},blocks:null};
     return true;
@@ -114,17 +114,26 @@ async function extractRun(onProg,stale){
   for(let i=1;i<=n;i++){
     if(stale())throw new Error("stale");
     // a page that won't load is skipped after a while, so one bad page can't freeze the reader
-    const got=await withTimeout((async()=>{const pg=await R.doc.getPage(i);return {pg,tc:await pg.getTextContent()}})(),12000);
+    // ...and so is one that errors (some fonts and images trip up phone browsers)
+    let got=null;try{got=await withTimeout((async()=>{const pg=await R.doc.getPage(i);return {pg,tc:await pg.getTextContent()}})(),12000)}catch(e){console.warn("page",i,e);got=null}
     if(stale())throw new Error("stale");
-    if(!got){R.skipped.push(i);pages.push({W:612,H:792,items:[],figs:[]});onProg&&onProg(i,n);continue}
+    if(!got||!got.tc||!got.tc.items){R.skipped.push(i);pages.push({W:612,H:792,items:[],raw:[],figs:[]});onProg&&onProg(i,n);continue}
+    try{
     const pg=got.pg,vp=pg.getViewport({scale:1}),tc=got.tc;
     if(!R.text[i])R.text[i]=tc.items.map(t=>t.str+(t.hasEOL?"\n":" ")).join("");
     const items=tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01&&Math.abs(t.transform[2])<0.01)
       .map(t=>({s:t.str,x:t.transform[4],y:t.transform[5],w:t.width,z:Math.abs(t.transform[3])||t.height||10}));
     let found={figs:[],drop:new Set()};try{found=findFigs(items,vp.width,vp.height,pg.view,i)}catch(e){console.warn(e)}
     const base=figs.length;found.figs.forEach((f,k)=>{f.i=base+k;figs.push(f)});
-    pages.push({W:vp.width,H:vp.height,items:items.filter(t=>!found.drop.has(t)),figs:found.figs});onProg&&onProg(i,n);
+    pages.push({W:vp.width,H:vp.height,items:items.filter(t=>!found.drop.has(t)),raw:items,figs:found.figs});
+    }catch(e){console.warn("page",i,e);R.skipped.push(i);pages.push({W:612,H:792,items:[],raw:[],figs:[]})}
+    onProg&&onProg(i,n);
   }
+  // build paragraphs; if anything about the figures trips it up, build plain text instead
+  try{return buildBlocks(pages)}
+  catch(e){console.warn("figures off",e);R.figs=[];return buildBlocks(pages.map(p=>({...p,items:p.raw||p.items,figs:[]})))}
+}
+function buildBlocks(pages){
   const all=[];
   pages.forEach((pg,pi)=>{
     const {W,H,items}=pg,N=items.length||1;
