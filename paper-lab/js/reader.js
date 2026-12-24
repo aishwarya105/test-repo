@@ -62,7 +62,7 @@ function findFigs(items,W,H,view,pg){
   for(const t of its){const r=rows[rows.length-1];if(r&&Math.abs(r.y-t.y)<Math.max(r.z,t.z)*0.5){r.it.push(t);r.z=Math.max(r.z,t.z)}else rows.push({y:t.y,z:t.z,it:[t]})}
   const segs=[];
   for(const r of rows){r.it.sort((a,b)=>a.x-b.x);let g=null;
-    for(const t of r.it){if(g&&t.x-g.x1<Math.max(g.z,t.z)*1.2){const gap=t.x-g.x1;g.s+=(gap>t.z*0.12&&!/\s$/.test(g.s)&&!/^\s/.test(t.s)?" ":"")+t.s;g.it.push(t);g.x1=Math.max(g.x1,t.x+t.w);g.z=Math.max(g.z,t.z)}
+    for(const t of r.it){if(g&&t.x-g.x1<Math.max(g.z,t.z)*1.2){const gap=t.x-g.x1;if(gap>Math.max(g.z,t.z)*0.6)g.gappy=true;g.s+=(gap>t.z*0.12&&!/\s$/.test(g.s)&&!/^\s/.test(t.s)?" ":"")+t.s;g.it.push(t);g.x1=Math.max(g.x1,t.x+t.w);g.z=Math.max(g.z,t.z)}
       else{g={x0:t.x,x1:t.x+t.w,y:r.y,z:t.z,s:t.s,it:[t]};segs.push(g)}}}
   segs.forEach(g=>{g.s=g.s.replace(/\s+/g," ").trim();g.w=g.s.split(" ").length});
   const isBody=g=>Math.abs(g.z-body)<=body*0.12;
@@ -96,10 +96,12 @@ function findFigs(items,W,H,view,pg){
     const sL=full?L:(c.x0+c.x1)/2<mid?L:mid,sR=full?Rt:(c.x0+c.x1)/2<mid?mid:Rt;
     const inSpan=g=>g.x1>sL+2&&g.x0<sR-2;
     const crossesGutter=g=>two&&!full&&g.x0<mid-body*0.5&&g.x1>mid+body*0.5;
-    const barrier=g=>inSpan(g)&&(texty(g)||heading(g)||edgeBand(g)||crossesGutter(g)||(capSegs.has(g)&&!c.cs.includes(g)));
+    // a row split into cells ("Llama:   Efficient Algorithms for…") is a table row, even if it reads like a sentence
+    const cellRow=g=>c.type==="Table"&&(!two||!full)&&(g.gappy||segs.some(h=>h!==g&&inSpan(h)&&Math.abs(h.y-g.y)<g.z*0.5));
+    const barrier=g=>inSpan(g)&&!(cellRow(g)&&!heading(g))&&(texty(g)||heading(g)||edgeBand(g)||crossesGutter(g)||(capSegs.has(g)&&!c.cs.includes(g)));
     const above=()=>{const bs=segs.filter(g=>g.y>c.top+1&&barrier(g));return {y0:c.top+1,y1:bs.length?Math.min(...bs.map(g=>g.y-g.z*0.35))-2:H*0.93}};
     const below=()=>{const bs=segs.filter(g=>g.y+g.z<c.bot-1&&barrier(g));return {y0:bs.length?Math.max(...bs.map(g=>g.y+g.z))+2:H*0.06,y1:c.bot-1}};
-    const content=r=>segs.filter(g=>!capSegs.has(g)&&g.y>r.y0&&g.y<r.y1&&inSpan(g)&&!texty(g));
+    const content=r=>segs.filter(g=>!capSegs.has(g)&&g.y>r.y0&&g.y<r.y1&&inSpan(g)&&(!texty(g)||cellRow(g)));
     const ok=r=>r.y1-r.y0>=28&&r.y1-r.y0<=H*0.9&&!taken.some(t=>overlap({x0:sL,x1:sR,...r},t)>0.3);
     const cands=c.type==="Table"?[below(),above()]:[above(),below()];
     let r=null;
@@ -353,37 +355,37 @@ function removeHighlights(p,parts){
   if(save(p.id,{hl:hl.filter(h=>!kill.has(h))},0)){toast(kill.size>1?`${kill.size} highlights removed`:"Highlight removed");renderHl(p);rerenderArticleKeep(p)}
 }
 /* -------- drawing figures from the PDF page -------- */
-async function figUrl(fi,tw){
-  const f=R.figs[fi],myR=R;R.figUrl=R.figUrl||{};const key=fi+"@"+Math.round(tw/200);
-  if(R.figUrl[key])return R.figUrl[key];
+// figures are drawn straight onto a canvas on the page: no image links, which some hosts block
+async function figCanvas(fi,tw){
+  const f=R.figs[fi],myR=R;if(!f)return null;
   const page=await R.doc.getPage(f.pg),v=page.view,w=f.x1-f.x0,h=f.y1-f.y0,s=Math.min(5,Math.max(0.5,tw/w));
   const vp=page.getViewport({scale:s,offsetX:-(f.x0-v[0])*s,offsetY:-(v[3]-f.y1)*s});
   const cv=document.createElement("canvas");cv.width=Math.ceil(w*s);cv.height=Math.ceil(h*s);
   const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);
   await page.render({canvasContext:ctx,viewport:vp,background:"#fff"}).promise;
-  if(myR!==R)return null;
-  const url=await new Promise(r=>cv.toBlob(b=>r(b?URL.createObjectURL(b):null),"image/png"));
-  if(url)R.figUrl[key]=url;return url;
+  return myR===R?cv:null;
 }
 async function drawFig(el){
   if(el.dataset.done)return;el.dataset.done=1;
-  try{const w=(el.clientWidth||600)*Math.min(devicePixelRatio||1,2);const u=await figUrl(+el.dataset.fig,Math.min(2000,Math.max(700,w)));if(!u||!el.isConnected)return;
-    const img=el.querySelector("img");img.onload=()=>el.classList.add("ok");img.src=u}
+  try{const w=(el.clientWidth||600)*Math.min(devicePixelRatio||1,2);const cv=await figCanvas(+el.dataset.fig,Math.min(1600,Math.max(600,w)));if(!cv||!el.isConnected)return;
+    cv.className="figcv";const box=el.querySelector(".figimg"),old=box.querySelector("img,canvas");if(old)old.replaceWith(cv);else box.prepend(cv);el.classList.add("ok")}
   catch(e){console.warn(e);delete el.dataset.done;const l=el.querySelector(".figload");if(l)l.textContent="Couldn't draw this figure. See the Pages view."}
 }
 async function openFig(fi){
   const f=R.figs[fi];if(!f)return;
   const ov=document.createElement("div");ov.className="figov";ov.setAttribute("role","dialog");ov.setAttribute("aria-label",f.label);
-  ov.innerHTML=`<div class="figovbar"><span>${esc(f.label)} · page ${f.pg}</span><span class="controls" style="gap:6px"><button class="btn sm" data-z>Zoom in</button><button class="btn sm pri" data-x>Close</button></span></div><div class="figovsc"><img alt="${esc(f.label)}"></div><p class="figovcap">${esc(f.cap)}</p>`;
+  ov.innerHTML=`<div class="figovbar"><span>${esc(f.label)} · page ${f.pg}</span><span class="controls" style="gap:6px"><button class="btn sm" data-z>Zoom in</button><button class="btn sm pri" data-x>Close</button></span></div><div class="figovsc"><p class="meta" style="color:#555">Drawing…</p></div><p class="figovcap">${esc(f.cap)}</p>`;
   document.body.appendChild(ov);document.body.style.overflow="hidden";
   const close=()=>{ov.remove();document.body.style.overflow="";removeEventListener("keydown",key)},key=e=>{if(e.key==="Escape")close()};
   addEventListener("keydown",key);ov.querySelector("[data-x]").onclick=close;ov.onclick=e=>{if(e.target===ov)close()};
   const z=ov.querySelector("[data-z]"),sc=ov.querySelector(".figovsc");z.onclick=()=>{const on=sc.classList.toggle("big");z.textContent=on?"Fit":"Zoom in"};
-  const img=ov.querySelector("img");const u=await figUrl(fi,Math.min(3000,Math.max(1200,innerWidth*Math.min(devicePixelRatio||1,2)*2)));if(u)img.src=u;ov.querySelector("[data-x]").focus();
+  ov.querySelector("[data-x]").focus();
+  try{const cv=await figCanvas(fi,Math.min(2400,Math.max(1000,innerWidth*Math.min(devicePixelRatio||1,2)*1.5)));if(cv&&ov.isConnected){sc.innerHTML="";sc.appendChild(cv)}}
+  catch(e){sc.innerHTML=`<p class="meta" style="color:#555">Couldn't draw this figure.</p>`}
 }
 async function explainFig(p,fi){
   const f=R.figs[fi];if(!f||!sample)return;openSide("tutor");
-  let img=null;try{const lim=sample.limits?await sample.limits():null;if(lim&&lim.images){const u=await figUrl(fi,1400);if(u)img=await (await fetch(u)).blob()}}catch(e){}
+  let img=null;try{const lim=sample.limits?await sample.limits():null;if(lim&&lim.images){const cv=await figCanvas(fi,1400);if(cv)img=await new Promise(r=>cv.toBlob(r,"image/png"))}}catch(e){}
   const k=f.type.toLowerCase();
   ask(p,`${img?`The attached image is ${f.label} from page ${f.pg} of the paper, cropped from the PDF.`:`(The image itself can't be shown to you, only its caption.)`} Its caption, exact text from the PDF:\n"""${f.cap.slice(0,1500)}"""\n\nExplain simply what this ${k} shows: what each axis, panel, row or column means, the one or two things a reader should notice, and what it tells us about the paper's argument.${img?"":" Work from the caption and say that you can't see the image."}`,`Explain ${f.label}`,img?{images:[img]}:undefined);
 }
@@ -436,7 +438,7 @@ function articleHtml(p,flash){
   const blk=(i)=>{const b=R.blocks[i],fl=flash&&flash.b===i?flash.t:null;
     if(b.k==="title")return `<div class="ptitle" data-b="${i}">${esc(b.t)}</div>`;
     if(b.k==="fig"){const f=R.figs[b.fig],w=Math.round(f.x1-f.x0),h=Math.round(f.y1-f.y0);
-      return `<figure class="pfig" data-b="${i}" data-pg="${b.pg}" data-fig="${b.fig}"><button class="figimg" data-figopen="${b.fig}" style="aspect-ratio:${w}/${h}" aria-label="Enlarge ${esc(f.label)}"><img alt="${esc(f.label)} from page ${f.pg}"><span class="figload">Drawing ${esc(f.label.toLowerCase())}…</span></button><figcaption>${markup(b.t,hls,fl,{i,sent:ts,pick:pickFor(i)})}</figcaption><div class="figacts"><span class="meta">Page ${f.pg}</span><button class="btn sm" data-figask="${b.fig}" ${sample?"":"hidden"}>Explain this ${f.type.toLowerCase()}</button></div></figure>`}
+      return `<figure class="pfig" data-b="${i}" data-pg="${b.pg}" data-fig="${b.fig}"><button class="figimg" data-figopen="${b.fig}" style="aspect-ratio:${w}/${h}" aria-label="Enlarge ${esc(f.label)} from page ${f.pg}"><span class="figload">Drawing ${esc(f.label.toLowerCase())}…</span></button><figcaption>${markup(b.t,hls,fl,{i,sent:ts,pick:pickFor(i)})}</figcaption><div class="figacts"><span class="meta">Page ${f.pg}</span><button class="btn sm" data-figask="${b.fig}" ${sample?"":"hidden"}>Explain this ${f.type.toLowerCase()}</button></div></figure>`}
     if(b.k==="h")return `<h${b.lvl} id="sec${i}" data-b="${i}" data-pg="${b.pg}">${esc(b.t)}</h${b.lvl}>`;
     return `<p data-b="${i}" data-pg="${b.pg}"${i===R.absIdx?' class="abs"':""}>${markup(b.t,hls,fl,{i,sent:ts,pick:pickFor(i)})}</p>`};
   R.blocks.forEach((b,i)=>{if(b.refs&&b.k==="p")refs.push(`<p data-b="${i}" data-pg="${b.pg}">${markup(b.t,hls,flash&&flash.b===i?flash.t:null,{i,sent:ts,pick:pickFor(i)})}</p>`)});
@@ -542,7 +544,7 @@ function wireParts(p){
   };
   if(figIO)figIO.disconnect();
   figIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){figIO.unobserve(e.target);drawFig(e.target)}}),{rootMargin:"600px 0px"});
-  box.querySelectorAll(".pfig").forEach(el=>{const u=R.figUrl&&Object.entries(R.figUrl).find(([k])=>k.startsWith(el.dataset.fig+"@"));if(u){const img=el.querySelector("img");img.onload=()=>el.classList.add("ok");img.src=u[1];el.dataset.done=1}else figIO.observe(el)});
+  box.querySelectorAll(".pfig").forEach(el=>figIO.observe(el));
   const af=$("#autofold");if(af)af.onchange=()=>{try{localStorage.setItem("pl_autofold",af.checked?"1":"0")}catch(e){}toast(af.checked?"Parts fold when you scroll past their end":"Parts stay open")};
   if(partIO)partIO.disconnect();wasIn.clear();
   partIO=new IntersectionObserver(es=>es.forEach(e=>{
