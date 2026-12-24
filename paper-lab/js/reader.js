@@ -97,8 +97,14 @@ function findFigs(items,W,H,view,pg){
 }
 
 /* -------- exact text: rebuild paragraphs and headings from the PDF's text layer -------- */
+// one extraction per document: a second caller (two views opening at once) waits for the same run
 async function extract(onProg){
   if(R.blocks)return R.blocks;
+  const myR=R;myR.progs=myR.progs||[];if(onProg)myR.progs.push(onProg);
+  if(!myR.extracting)myR.extracting=extractRun((i,n)=>myR.progs.forEach(f=>{try{f(i,n)}catch(e){}})).finally(()=>{myR.extracting=null;myR.progs=[]});
+  return myR.extracting;
+}
+async function extractRun(onProg){
   const n=R.doc.numPages,pages=[],figs=[];R.figs=figs;
   for(let i=1;i<=n;i++){
     const pg=await R.doc.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
