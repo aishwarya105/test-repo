@@ -19,7 +19,9 @@ async function openDoc(p,src){
   if(Rloading&&Rloading.pid===p.id)return Rloading.prom;
   const prom=(async()=>{
     const lib=await getPdfLib();
-    const doc=await lib.getDocument(src).promise;
+    const opts=src.url?{...src,disableRange:true,disableStream:true}:src;
+    const task=lib.getDocument(opts);
+    const doc=await Promise.race([task.promise,new Promise((_,rej)=>setTimeout(()=>{rej(new Error("timeout"));try{task.destroy()}catch(e){}},90000))]);
     if(R&&R.doc&&R.doc!==doc)R.doc.destroy();
     R={pid:p.id,doc,zoom:1,cur:Math.min(st(p.id).page||1,doc.numPages),text:{},blocks:null};
     return true;
@@ -101,13 +103,21 @@ function findFigs(items,W,H,view,pg){
 async function extract(onProg){
   if(R.blocks)return R.blocks;
   const myR=R;myR.progs=myR.progs||[];if(onProg)myR.progs.push(onProg);
-  if(!myR.extracting)myR.extracting=extractRun((i,n)=>myR.progs.forEach(f=>{try{f(i,n)}catch(e){}})).finally(()=>{myR.extracting=null;myR.progs=[]});
+  if(!myR.extracting){const gen=myR.gen=(myR.gen||0)+1;
+    myR.extracting=extractRun((i,n)=>myR.progs.forEach(f=>{try{f(i,n)}catch(e){}}),()=>myR.gen!==gen).finally(()=>{if(myR.gen===gen){myR.extracting=null;myR.progs=[]}})}
   return myR.extracting;
 }
-async function extractRun(onProg){
-  const n=R.doc.numPages,pages=[],figs=[];R.figs=figs;
+function resetExtract(){if(!R)return;R.gen=(R.gen||0)+1;R.extracting=null;R.progs=[];R.blocks=null;R.segs=null}
+const withTimeout=(pr,ms)=>Promise.race([pr,new Promise(r=>setTimeout(()=>r(null),ms))]);
+async function extractRun(onProg,stale){
+  const n=R.doc.numPages,pages=[],figs=[];R.figs=figs;R.skipped=[];onProg&&onProg(0,n);
   for(let i=1;i<=n;i++){
-    const pg=await R.doc.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+    if(stale())throw new Error("stale");
+    // a page that won't load is skipped after a while, so one bad page can't freeze the reader
+    const got=await withTimeout((async()=>{const pg=await R.doc.getPage(i);return {pg,tc:await pg.getTextContent()}})(),12000);
+    if(stale())throw new Error("stale");
+    if(!got){R.skipped.push(i);pages.push({W:612,H:792,items:[],figs:[]});onProg&&onProg(i,n);continue}
+    const pg=got.pg,vp=pg.getViewport({scale:1}),tc=got.tc;
     if(!R.text[i])R.text[i]=tc.items.map(t=>t.str+(t.hasEOL?"\n":" ")).join("");
     const items=tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01&&Math.abs(t.transform[2])<0.01)
       .map(t=>({s:t.str,x:t.transform[4],y:t.transform[5],w:t.width,z:Math.abs(t.transform[3])||t.height||10}));
@@ -557,8 +567,21 @@ async function pageText(n){if(!R)return "";if(R.text[n])return R.text[n];const t
 let tocIO=null;
 async function showText(p,flash){
   const box=$("#rview");if(!box||!R)return;
-  const pr=$("#rprog"),pb=$("#rprogb");
-  if(!R.blocks){if(pr)pr.textContent="Pulling the exact text out of the PDF…";await extract((i,n)=>{if(pb)pb.style.width=(i/n*100)+"%";if(pr)pr.textContent=`Pulling the exact text out of the PDF… page ${i} of ${n}`})}
+  if(!R.blocks){
+    const pr0=$("#rprog");if(pr0)pr0.textContent="Pulling the exact text out of the PDF…";
+    let lastAt=Date.now();const myR=R;
+    const dog=setInterval(()=>{if(!box.isConnected||R!==myR||R.blocks){clearInterval(dog);return}
+      if(Date.now()-lastAt>20000&&!$("#xretry")){const w=document.createElement("p");w.className="meta";w.style.marginTop="12px";w.innerHTML=`This is taking longer than it should. <button class="btn sm" id="xretry">Try again</button> <button class="btn sm" id="xpages">Read the PDF pages instead</button>`;(box.querySelector("div")||box).appendChild(w);
+        $("#xretry").onclick=()=>{resetExtract();box.innerHTML=`<div style="text-align:center;padding:50px 0"><p class="meta" id="rprog">Opening the PDF…</p><div class="prog1"><b id="rprogb"></b></div></div>`;showText(p,flash)};
+        $("#xpages").onclick=()=>{const b=document.querySelector('[data-rmode="pages"]');if(b)b.click()}}},2000);
+    try{await extract((i,n)=>{lastAt=Date.now();const pb=$("#rprogb"),pr=$("#rprog");if(pb)pb.style.width=(i/n*100)+"%";if(pr)pr.textContent=i?`Pulling the exact text out of the PDF… page ${i} of ${n}`:`Pulling the exact text out of the PDF… (${n} pages)`})}
+    catch(e){clearInterval(dog);if(String(e&&e.message)==="stale")return;console.warn(e);
+      if(box.isConnected){box.innerHTML=`<div style="text-align:center;padding:40px 0"><p>Couldn't pull the text out of this PDF.</p><p class="meta">${esc(String(e&&e.message||e).slice(0,140))}</p><p><button class="btn sm pri" id="xretry">Try again</button> <button class="btn sm" id="xpages">Read the PDF pages instead</button></p></div>`;
+        $("#xretry").onclick=()=>{resetExtract();showText(p,flash)};$("#xpages").onclick=()=>{const b=document.querySelector('[data-rmode="pages"]');if(b)b.click()}}
+      return}
+    clearInterval(dog);
+    if(R.skipped&&R.skipped.length)toast(`Page${R.skipped.length>1?"s":""} ${R.skipped.join(", ")} wouldn't load, so ${R.skipped.length>1?"they're":"it's"} missing from the text. They're in Pages view.`);
+  }
   if(!box.isConnected||readMode!=="text"||!R||R.pid!==p.id)return;
   if(flash)openPartOf(p,flash.b);
   box.innerHTML=articleHtml(p,flash);wireParts(p);
