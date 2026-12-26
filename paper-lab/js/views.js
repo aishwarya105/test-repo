@@ -113,6 +113,14 @@ function bookHtml(p){
   return `<div class="book"><a href="#${esc(p.id)}" style="text-decoration:none;display:block"><div class="art">${cover(p)}</div><div class="bt">${esc(p.t)}</div><div class="bm">${esc(p.y||"")}${p.a?" · "+esc(String(p.a).split(",")[0]):""}</div></a>${s.status&&s.status!=="todo"?`<span class="badge">${pillFor(p.id)}</span>`:""}${pinBtn(p.id)}</div>`;
 }
 
+function friendsHtml(){
+  if(typeof FRIENDS==="undefined"||!FRIENDS.length)return "";
+  const all=FRIENDS.flatMap(g=>g.items),done=all.filter(([id])=>st(id).status==="read").length;
+  return `<section class="sec roles" id="friends"><h2>Suggestions from friends</h2><p class="sub">Papers friends sent you, so you can get to them sooner. Papers you mark Read are ticked off.</p>
+<div class="rhead"><span></span><span class="readout">${done} of ${all.length} read</span></div>
+${FRIENDS.map(g=>`<p class="meta" style="margin:14px 0 6px;font-size:15px"><b>From ${esc(g.from)}</b>${g.when?" · "+esc(g.when):""}${g.note?" · "+esc(g.note):""}</p>
+<ol class="rlist">${g.items.map(([id,why],i)=>{const p=getP(id);if(!p)return "";const s=st(id).status||"todo";return `<li><a class="ritem${s==="read"?" done":""}" href="#${esc(id)}" style="${trackVars(p)}"><span class="rn">${s==="read"?"✓":i+1}</span><span class="thumb" aria-hidden="true">${cover(p,{mini:true})}</span><span class="rt"><b>${esc(p.t)}</b><span class="meta">${esc(why)}</span><span class="meta rsub">${esc(TRACKS[p.tr])} · ${esc(p.y)}</span></span></a></li>`}).join("")}</ol>`).join("")}</section>`;
+}
 function rolesHtml(){
   if(typeof ROLES==="undefined")return "";
   const r=ROLES.find(x=>x.id===drafts.role)||ROLES[0],done=r.items.filter(([id])=>st(id).status==="read").length;
@@ -134,6 +142,7 @@ function viewPath(){
 <div class="controls" style="margin-top:22px"><a class="btn pri" href="#${esc(f.id)}-read">${reading.length?"Continue reading":"Start reading"}</a><a class="btn" href="#library">Browse the library</a></div></div>
 <a class="feature hidesm" href="#${esc(f.id)}" style="${trackVars(f)}"><div class="art">${cover(f)}</div><div><span class="meta">${reading.length?"You're reading":"Start here"} · ${esc(TRACKS[f.tr])}</span><h3>${esc(f.t)}</h3><p class="meta" style="font-size:15px;margin:0">${esc(firstSentence(f.tldr))}</p></div></a>
 </section>
+${friendsHtml()}
 <section class="sec" style="padding-top:16px"><h2>The timeline</h2>${mapCondensed()?`<p class="sub">Newest at the top; each column is a research area. Tap a dot to see what it builds on and what came after, or tap a column name to focus it.</p>`:`<p class="sub">Years run left to right and each lane is a research area. Lines show which paper builds on which, so start on the left. Tap any paper to open it.</p>`}<div class="seg" role="group" aria-label="Timeline layout" style="margin:0 0 12px"><button data-mapwide="0" aria-pressed="${mapCondensed()}">Condensed</button><button data-mapwide="1" aria-pressed="${!mapCondensed()}">Wide</button></div>
 <div class="mapwrap">${mapCondensed()?mapV():`<div class="scroll">${mapSvg()}</div>`}
 <div class="legend"><span><span class="sw"></span>To read</span><span><span class="sw" style="background:color-mix(in srgb,var(--ink) 18%,transparent)"></span>Reading</span><span><span class="sw" style="background:var(--ink)"></span>Read</span><span><span class="sw" style="background:var(--hot);border-color:var(--hot);border-radius:50%"></span>Pinned</span><span id="maphint" hidden style="margin-left:auto;color:var(--ink);font-weight:600">Scroll sideways for 2023–2026 →</span></div></div></section>

@@ -557,3 +557,4 @@ Object.assign(BUNDLE,{"rethinkgen": "/_blob/7342e7a639fce7577fcbe937b970523a", "
 (()=>{const add=(r,xs)=>{const R=ROLES.find(x=>x.id===r);if(R)for(const it of xs)if(!R.items.some(y=>y[0]===it[0]))R.items.push(it)};
 add("safety",[["unfaithful","Why a model's written reasoning may not be its real reason."],["othello","Probing and editing what a model represents inside."]]);
 add("pm",[["underspec","Same test score, very different behaviour once launched."],["mirage","Check the metric before believing a capability 'suddenly appeared'."]]);})();
+const FRIENDS=[{"from":"Hamza","when":"Dec 25, 2026","note":"Holiday reading","items":[["underspec","Same test score, very different behaviour."],["rethinkgen","Neural nets can memorise random labels."],["mirage","Are 'emergent abilities' a mirage?"],["unfaithful","A model's explanation may not be its real reason."],["othello","What does an Othello model know about the board?"]]}];
